@@ -652,3 +652,21 @@ test('createLspClient rejects requests on error responses', async () => {
   assert.ok(err instanceof Error);
   assert.strictEqual(err.message, 'Method not found');
 });
+
+test('taskCommand quotes npm script names', () => {
+  assert.strictEqual(PB.taskCommand('build'), 'npm run build');
+  assert.strictEqual(PB.taskCommand('test:watch'), 'npm run test:watch');
+  assert.strictEqual(PB.taskCommand('deploy prod'), 'npm run "deploy prod"');
+  assert.strictEqual(PB.taskCommand('  build  '), 'npm run build');
+  assert.strictEqual(PB.taskCommand(''), '');
+});
+
+test('sshCommand quotes hosts and validates ports', () => {
+  assert.strictEqual(PB.sshCommand('user@host', ''), 'ssh user@host');
+  assert.strictEqual(PB.sshCommand('host', '22'), 'ssh host');
+  assert.strictEqual(PB.sshCommand('user@host', '2222'), 'ssh -p 2222 user@host');
+  assert.strictEqual(PB.sshCommand('my host', '2222'), 'ssh -p 2222 "my host"');
+  assert.strictEqual(PB.sshCommand('host', '22; rm -rf /'), 'ssh host');
+  assert.strictEqual(PB.sshCommand('', '22'), '');
+});
+

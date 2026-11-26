@@ -21,6 +21,9 @@ const REQUIRED = [
 for (const file of REQUIRED) {
   if (!exists(file)) problems.push('Missing required file: ' + file);
 }
+for (const doc of ['LICENSE', 'ROADMAP.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'eslint.config.js']) {
+  if (!exists(doc)) problems.push('Missing required document/config: ' + doc);
+}
 
 const SCRIPTS = ['main.js', 'preload.js', 'renderer.js', 'shared.js', 'tools/validate.js', 'tools/postinstall.js'];
 for (const file of SCRIPTS) {
@@ -67,6 +70,49 @@ for (const name of apiUsed) {
   if (!apiExposed.has(name)) problems.push('Renderer uses missing preload namespace: api.' + name);
 }
 
+/* ---- preload methods (catches api.<ns>.<method> typos) ---- */
+
+const apiMethods = new Map();
+let currentNamespace = null;
+for (const line of preload.split(/\r?\n/)) {
+  const header = line.match(/^  ([A-Za-z0-9_]+): \{/);
+  if (header) {
+    currentNamespace = header[1];
+    apiMethods.set(currentNamespace, new Set());
+    continue;
+  }
+  if (/^  \},?\s*$/.test(line)) {
+    currentNamespace = null;
+    continue;
+  }
+  if (currentNamespace) {
+    const method = line.match(/^    ([A-Za-z0-9_]+):/);
+    if (method) apiMethods.get(currentNamespace).add(method[1]);
+  }
+}
+for (const m of renderer.matchAll(/\bapi\.([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)/g)) {
+  const ns = m[1];
+  const method = m[2];
+  if (apiMethods.has(ns) && !apiMethods.get(ns).has(method)) {
+    problems.push('Renderer calls missing preload method: api.' + ns + '.' + method);
+  }
+}
+
+/* ---- duplicate command palette ids ---- */
+
+const cmdStart = renderer.indexOf('function commandList()');
+if (cmdStart >= 0) {
+  const after = renderer.slice(cmdStart + 1);
+  const nextFn = after.match(/\n(?:async )?function /);
+  const cmdEnd = nextFn ? cmdStart + 1 + nextFn.index : renderer.length;
+  const cmdSource = renderer.slice(cmdStart, cmdEnd);
+  const seenCommandIds = new Set();
+  for (const m of cmdSource.matchAll(/\{\s*id:\s*'([^']+)'/g)) {
+    if (seenCommandIds.has(m[1])) problems.push('Duplicate command id: ' + m[1]);
+    seenCommandIds.add(m[1]);
+  }
+}
+
 /* ---- IPC channels ---- */
 
 const mainHandles = new Set([
@@ -100,6 +146,9 @@ if (/'unsafe-inline'[^;]*script-src|script-src[^;]*'unsafe-inline'/.test(html)) 
 /* ---- version consistency ---- */
 
 if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) problems.push('package.json version is not semver.');
+if (!read('README.md').includes('# PeaBox IDE v' + pkg.version)) {
+  problems.push('README title must match package.json version (v' + pkg.version + ').');
+}
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('shared.js')) {
   problems.push('electron-builder files must include shared.js.');
 }

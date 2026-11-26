@@ -517,15 +517,27 @@ let monacoReadyResolve;
 const monacoReady = new Promise((resolve) => { monacoReadyResolve = resolve; });
 
 function initMonaco() {
-  // Monaco's language workers cannot be fetched over file://. Provide an inert
-  // worker so editing and Monarch tokenisation work without console errors.
-  self.MonacoEnvironment = {
-    getWorkerUrl: function () {
-      return URL.createObjectURL(new Blob(['self.onmessage = function () {};'], { type: 'text/javascript' }));
-    }
-  };
+  // Monaco's default factory produces a relative importScripts URL, which is
+  // invalid inside a blob worker on file://. Build the same bootstrap proxy
+  // with absolute URLs; workerMain.js then loads the right language module on
+  // demand, so TS/JS/JSON/CSS/HTML services work from a portable build.
+  const monacoRoot = new URL('./node_modules/monaco-editor/min/', document.baseURI).href;
+  const workerEntry = new URL('vs/base/worker/workerMain.js', monacoRoot).href;
+  const workerProxy = URL.createObjectURL(new Blob([[
+    'globalThis.MonacoEnvironment = { baseUrl: ' + JSON.stringify(monacoRoot) + ' };',
+    'importScripts(' + JSON.stringify(workerEntry) + ');'
+  ].join('\n')], { type: 'text/javascript' }));
+  self.MonacoEnvironment = { getWorkerUrl: () => workerProxy };
   require.config({ paths: { vs: './node_modules/monaco-editor/min/vs' } });
   require(['vs/editor/editor.main'], () => {
+    // Language services are separate contributions registered by editor.main;
+    // they must be requested after it has loaded so the AMD loader can find them.
+    require([
+      'vs/language/typescript/monaco.contribution',
+      'vs/language/json/monaco.contribution',
+      'vs/language/css/monaco.contribution',
+      'vs/language/html/monaco.contribution'
+    ], () => {
     monaco.editor.defineTheme('peabox-dark', {
       base: 'vs-dark', inherit: true,
       rules: [
@@ -645,6 +657,7 @@ function initMonaco() {
       toggleBreakpoint(entry.path, event.target.position.lineNumber);
     });
     monacoReadyResolve();
+    });
   });
 }
 
@@ -3527,8 +3540,10 @@ async function aiEnsureDir(baseDir, relPath) {
   const parts = normalized.split('/').filter(Boolean);
   let current = baseDir;
   for (const seg of parts) {
-    try { await api.ai.createFolder({ dir: current, name: seg }); } catch (err) { /* ignore if exists */ }
-    current = current.replace(/[\\/]+$/, '') + '/' + seg;
+    const check = PB.validateEntryName(seg);
+    if (!check.ok) throw new Error('Unsafe path in AI file plan: ' + seg);
+    try { await api.ai.createFolder({ dir: current, name: check.value }); } catch (err) { /* ignore if exists */ }
+    current = current.replace(/[\\/]+$/, '') + '/' + check.value;
   }
   return current;
 }
@@ -4190,7 +4205,7 @@ function commandList() {
     { id: 'view.zoomReset', label: 'View: Reset Editor Font Size', key: 'Ctrl+0', run: () => zoomEditor(0) },
     { id: 'view.zen', label: 'View: Toggle Zen Mode', run: () => toggleZenMode() },
     { id: 'view.vim', label: 'View: Toggle Vim Mode', run: () => toggleVimMode() },
-    { id: 'view.theme', label: 'View: Choose Theme…', run: () => chooseThemeFlow() },
+    { id: 'view.themePicker', label: 'View: Choose Theme…', run: () => chooseThemeFlow() },
     { id: 'transform.json', label: 'Transform: Format JSON', run: () => applyTextTransform('format-json') },
     { id: 'transform.sort', label: 'Transform: Sort Lines Ascending', run: () => applyTextTransform('sort-lines') },
     { id: 'transform.dedupe', label: 'Transform: Remove Duplicate Lines', run: () => applyTextTransform('dedupe-lines') },
@@ -5257,7 +5272,8 @@ function handleMenuCommand(payload) {
     'view.zoomOut': () => zoomEditor(-1),
     'view.zoomReset': () => zoomEditor(0),
     'view.zen': () => toggleZenMode(),
-    'view.theme': () => chooseThemeFlow(),
+    'view.theme': () => toggleTheme(),
+    'view.themePicker': () => chooseThemeFlow(),
     'editor.split': () => toggleSplit(),
     'terminal.toggle': () => terminalToggle(),
     'run.start': () => runCurrent(),
@@ -5402,9 +5418,9 @@ async function runTaskFlow() {
   if (!S.activeTerminal) {
     try { await createTerminal(); } catch { /* ignore */ }
   }
-  if (S.activeTerminal) {
-    const cmd = 'npm run ' + chosen + '\\r';
-    try { await api.terminal.write({ id: S.activeTerminal.id, data: cmd }); } catch (err) { toast(err.message, 'error'); }
+  if (S.activeTerminal && S.activeTerminal.serverId) {
+    const cmd = PB.taskCommand(chosen) + '\r';
+    try { await api.terminal.input({ id: S.activeTerminal.serverId, data: cmd }); } catch (err) { toast(err.message, 'error'); }
     showPanel('terminalPane');
     toast('Running task: ' + chosen, 'info', 2000);
   } else {
@@ -5530,8 +5546,8 @@ async function deployFlow() {
   if (!S.activeTerminal) {
     try { await createTerminal(); } catch { /* ignore */ }
   }
-  if (S.activeTerminal) {
-    try { await api.terminal.write({ id: S.activeTerminal.id, data: cmd + '\\r' }); } catch (err) { toast(err.message, 'error'); return; }
+  if (S.activeTerminal && S.activeTerminal.serverId) {
+    try { await api.terminal.input({ id: S.activeTerminal.serverId, data: cmd + '\r' }); } catch (err) { toast(err.message, 'error'); return; }
     showPanel('terminalPane');
     toast('Deploying: ' + cmd, 'info', 2000);
   } else {
@@ -5569,14 +5585,13 @@ async function sshConnectFlow() {
   if (!host) return;
   const port = await modalInput('Remote: Connect', 'Port (blank for 22)', '22', 'Connect');
   if (port === null) return;
-  const userHost = host.includes('@') ? host : host;
-  const portArg = (port && port !== '22') ? ' -p ' + port : '';
-  const cmd = 'ssh' + portArg + ' ' + userHost;
+  const cmd = PB.sshCommand(host, port);
+  if (!cmd) { toast('Enter a valid SSH host.', 'warn'); return; }
   if (!S.activeTerminal) {
     try { await createTerminal(); } catch { /* ignore */ }
   }
-  if (S.activeTerminal) {
-    try { await api.terminal.write({ id: S.activeTerminal.id, data: cmd + '\\r' }); } catch (err) { toast(err.message, 'error'); return; }
+  if (S.activeTerminal && S.activeTerminal.serverId) {
+    try { await api.terminal.input({ id: S.activeTerminal.serverId, data: cmd + '\r' }); } catch (err) { toast(err.message, 'error'); return; }
     showPanel('terminalPane');
     toast('Connecting: ' + cmd, 'info', 2000);
   } else {
@@ -5801,17 +5816,6 @@ function onKeyDown(event) {
   if (mod && event.shiftKey && lower === 'l') { event.preventDefault(); editorAction('editor.action.selectHighlights'); return; }
   if (mod && event.shiftKey && lower === 'k') { event.preventDefault(); editorAction('editor.action.deleteLines'); return; }
   if (mod && lower === '/') { event.preventDefault(); editorAction('editor.action.toggleComment'); return; }
-  if (mod && key === 'Enter') {
-    if (isTypingTarget(event.target)) return;
-    event.preventDefault();
-    if (event.shiftKey) editorAction('editor.action.insertLineBefore');
-    else editorAction('editor.action.insertLineAfter');
-    return;
-  }
-  if (event.altKey && event.shiftKey && key === 'ArrowDown') { event.preventDefault(); editorAction('editor.action.copyLinesDownAction'); return; }
-  if (event.altKey && event.shiftKey && key === 'ArrowUp') { event.preventDefault(); editorAction('editor.action.copyLinesUpAction'); return; }
-  if (event.altKey && key === 'ArrowDown') { event.preventDefault(); editorAction('editor.action.moveLinesDownAction'); return; }
-  if (event.altKey && key === 'ArrowUp') { event.preventDefault(); editorAction('editor.action.moveLinesUpAction'); return; }
   if (mod && key === 'Enter') {
     if (isTypingTarget(event.target)) return;
     event.preventDefault();

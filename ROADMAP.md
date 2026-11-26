@@ -1,0 +1,221 @@
+# PeaBox IDE — Roadmap
+
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.23.1 · **Updated:** 26 Nov 2026
+
+## Product thesis
+
+PeaBox wins by being the **portable, offline-first, all-language IDE** — one executable you can carry on a USB stick, run without admin rights or an account, and use for Git, search, terminal, debugging and optional AI across any language. It does not try to out-extension VS Code, out-perform Zed, or out-subscribe Cursor.
+
+Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.**
+
+## Guardrails (apply to every phase)
+
+1. **Portability is the moat.** No feature may require a daemon, account, or cloud service to do its job. Optional hosted features must have a fully local path.
+2. **Local-first by default.** Core editing works offline. AI is opt-in, BYOK or local, and its data flow is documented precisely.
+3. **Built-in over extension-dependent.** Git, search/replace, terminal, run, LSP and DAP stay in the core.
+4. **AI proposes, developer disposes.** Multi-file changes must be reviewable as diffs and reversible.
+5. **Security is a feature.** Keep context isolation, sandbox, strict CSP, path confinement, atomic writes and `shell: false`. Extend the validator with every new bridge surface.
+6. **Open core, decided now.** Core stays MIT and genuinely useful standalone. Any commercial layer is additive (team sync, hosted relay, signed builds, support) — never a retroactive relicense.
+
+## Phase overview
+
+| Phase | Version(s) | Theme | Target | Exit criterion |
+|---|---|---|---|---|
+| 0 | 0.23.0–0.23.1 | Stabilize & Ship | Weeks 1–4 | Clean release, legal clarity, honest docs, tests green |
+| 1 | 0.24–0.26 | Zero-Setup, All-Language | Months 1–3 | Top 10 languages work in under 5 minutes, no manual config |
+| 2 | 0.27–0.30 | Private Agentic IDE | Months 3–6 | Reviewable multi-file agent with MCP + checkpoints, fully local-capable |
+| 3 | 0.31–0.34 | Cross-Platform | Months 4–7 (parallel) | Windows/macOS/Linux portable builds, signed Windows release |
+| 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + signed static marketplace, 25+ community plugins |
+| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | 8–10 role kits install with one click |
+| 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Remote workspaces, collaboration, enterprise controls |
+
+---
+
+## Phase 0 — Stabilize & Ship (v0.23.0–0.23.1) · SHIPPED
+
+**Goal:** make the existing product trustworthy enough to market. No new headline features.
+
+- [x] Add `LICENSE` (MIT, matching `package.json` and README).
+- [x] Fix `api.terminal.write` → `api.terminal.input` in task, deploy and SSH flows.
+- [x] Extract and unit-test `taskCommand()` / `sshCommand()` builders; quote script name, host and port.
+- [x] Remove duplicate `view.theme` command id; add distinct `view.themePicker`.
+- [x] Remove duplicated `Ctrl+Enter` / `Alt+Arrow` shortcut handlers.
+- [x] Extend `tools/validate.js` to check preload **method names**, duplicate command ids, docs and license.
+- [x] Add ESLint 9 flat config foundation.
+- [x] Rewrite README for the current feature set with precise AI data-flow wording.
+- [x] Add `CHANGELOG.md` and `CONTRIBUTING.md`.
+- [x] Bump version to 0.23.0 and produce a current portable build.
+- [x] Add E2E regression coverage for the task terminal flow.
+- [x] v0.23.1: restore real Monaco TS/JS/JSON/CSS/HTML workers in the portable build and cover them with E2E.
+
+**Exit criteria:** `npm test` green · `npm run build` produces v0.23.1 artifacts · README version matches `package.json` · no known broken bridge calls.
+
+**Marketing milestone:** publish the repo as the activation surface; write "What we learned" post; prepare Show HN assets (45-second demo, honest maker's comment).
+
+---
+
+## Phase 1 — Zero-Setup, All-Language (v0.24–0.26)
+
+**Goal:** a developer can open a project in any common language and get completions, diagnostics, formatting and debugging without typing a path into Settings.
+
+### v0.24 — Language profiles
+- Build on the v0.23.1 Monaco workers with one-click language profiles; keep LSP for deeper analysis.
+- Bundled profiles for JavaScript/TypeScript, Python, Go, Rust, Java, C/C++, PHP, Ruby, C#, SQL, shell/YAML.
+- One-click "Install language support" flow: detect runtime, resolve language server, start it, show version.
+- Formatter-on-save profiles: Prettier, Ruff/Black, gofmt, rustfmt, clang-format.
+
+### v0.25 — Daily-driver ergonomics
+- Keybinding editor with conflict detection and JSON import/export.
+- Settings profiles (work/personal/education) and settings sync via a git repo or file.
+- Quick-open workspace switching, multi-root improvements, better theme picker.
+- Replace non-core extras (Vim, notes, deploy, SSH) with bundled first-party plugins once the SDK exists (Phase 4).
+
+### v0.26 — Safety net & modularization
+- Split `renderer.js` into `renderer/core`, `renderer/git`, `renderer/search`, `renderer/lsp`, `renderer/ai`, `renderer/debug` while keeping the validator as the contract.
+- Split `main.js` IPC handlers into modules behind the same channel surface.
+- Expand E2E: search/replace, Git stage/commit, LSP rename, breakpoints, run with stdin, task flow.
+- Accessibility pass: focus order, keyboard-only navigation, ARIA labels, reduced motion.
+
+**Exit criteria:** fresh install + open a repo in each of 4 test languages → IntelliSense and format-on-save work in under 5 minutes, no settings edits · `npm test` green with expanded E2E.
+
+**Marketing milestone:** "Zero setup IDE for every language" comparison article; language-specific demo GIFs.
+
+---
+
+## Phase 2 — Private Agentic IDE (v0.27–0.30)
+
+**Goal:** agentic multi-file work with the trust model the market is missing — every change visible, reversible, and local by default.
+
+### v0.27 — MCP client
+- Stdio + streamable HTTP transports, 3–5 servers enabled by default.
+- Permission prompts before tool calls; explicit allow-list; tool-call audit panel.
+- "What left the machine" log: every prompt, file and endpoint, inspectable and clearable.
+
+### v0.28 — Reviewable agent
+- Plan → propose unified diff → apply/reject per file → checkpoint rollback.
+- No silent writes; all agent edits go through the same atomic file-write path as human edits.
+- Conversation threaded to files, with "open changed file" and "revert checkpoint" actions.
+
+### v0.29 — Local context
+- On-device symbol/semantic index, opt-in, stored next to the portable data folder, fully deletable.
+- Repository-aware prompts: tests, style, README and git history as context — no embeddings leave the device unless chosen.
+- Skills/tasks: `.peabox/skills/` playbooks combining prompt + tools (tests, migration, docs, review).
+
+### v0.30 — Multimodal & cost control
+- Attach screenshots of bugs/mockups to supported providers.
+- Per-request token/cost meter, spend cap, key rotation, Ollama/local provider first-class.
+
+**Exit criteria:** agent can add a feature across 5 files, show one reviewable diff, pass tests, and roll back — entirely offline with Ollama · MCP permission audit shows every external call.
+
+**Marketing milestone:** "AI that shows its work" demo; honest security/data-flow page; BYOK/zero-markup pricing promise.
+
+---
+
+## Phase 3 — Cross-Platform (v0.31–0.34)
+
+**Goal:** "all developers" starts with all operating systems.
+
+- macOS (Intel + Apple Silicon) and Linux (AppImage + deb) builds; CI matrix expanded.
+- Identical portable mode on every OS: data folder next to the executable.
+- Windows code signing, auto-update channel, winget/Chocolatey; Homebrew cask for macOS.
+- Installers are optional — portable remains the primary artifact.
+- Accessibility and i18n scaffolding (English first, community translations via a repo folder).
+- node-pty prebuild coverage for all targets; graceful terminal degradation documented.
+
+**Exit criteria:** same smoke suite passes on Windows, macOS and Linux · portable artifact works from a read-only USB volume on each.
+
+**Marketing milestone:** "Download for your OS" landing page; USB-stick demo video.
+
+---
+
+## Phase 4 — Ecosystem (v0.35–0.38)
+
+**Goal:** let others extend PeaBox without weakening the sandbox.
+
+- Plugin manifest: `id`, `version`, `permissions`, `activationEvents`, contributions (commands, views, languages, themes, snippets, kits).
+- Out-of-process/worker plugins with a narrow API; no Node access in the renderer.
+- Signed static marketplace registry on GitHub — no backend required initially.
+- `npx peabox-plugin init` scaffolding CLI and a local dev/reload loop.
+- Migrate first-party extras (Vim, notes, deploy, SSH, themes) onto the plugin API.
+- Contributor funnel: 48-hour issue triage, labelled good-first-issues, plugin bounty.
+
+**Exit criteria:** 25+ community plugins · third-party plugin installs and runs sandboxed · zero plugin has raw IPC or Node access.
+
+**Marketing milestone:** plugin showcase, "build an extension in 10 minutes" tutorial, contributor spotlight series.
+
+---
+
+## Phase 5 — Kits for Every Developer (v0.39–0.45)
+
+**Goal:** tailored tooling for every kind of developer without bloating the core.
+
+One-click kits bundle config + plugins + snippets + tasks:
+
+| Kit | Contents |
+|---|---|
+| Web / JS | TS worker, Prettier, ESLint, Vitest/Jest tasks, React/Vue snippets |
+| Python / Data | Ruff, pytest, venv detection, notebook viewer, pandas snippets |
+| Go / Cloud | gofmt, go vet, Delve config, Docker/K8s YAML, task templates |
+| Rust / Systems | rust-analyzer, rustfmt, clippy, cargo tasks |
+| Java / Enterprise | JDT LS, Maven/Gradle tasks, Spring templates |
+| PHP / Web | intelephense, Pint, Composer tasks, Laravel snippets |
+| Mobile | Flutter/Dart, React Native, simulator run configs |
+| DevOps / SRE | Shell/YAML/TOML, Terraform LSP, SSH profiles, log viewer |
+| Student / Teacher | Portfolio mode, Zen, classroom portable image, auto-save everywhere |
+
+- Kit manager UI: install/switch/update/export as a repo file.
+- Kit marketplace curated by maintainers with security review.
+- Role-based onboarding: first-run asks "what do you build?" and offers one kit, skippable.
+
+**Exit criteria:** each kit passes a reference-project smoke test · switching kits does not corrupt settings or workspace state.
+
+**Marketing milestone:** per-kit landing snippets and SEO pages ("portable Python IDE", "portable Rust IDE", …); educator outreach and classroom pilots.
+
+---
+
+## Phase 6 — Teams & Platform (v0.46–1.0)
+
+**Goal:** scale from individual to team without abandoning local-first.
+
+- First-class remote **workspaces**: SSH, WSL, devcontainers, local Docker exec with the same UI as local.
+- Collaboration: LAN/VPN peer pairing first, self-hosted relay second; no consumer cloud required.
+- Team features: settings sync via git repo, shared kits, policy files, SSO/RBAC/audit for enterprise.
+- Optional hosted convenience: signed builds, update service, team relay, priority support — documented open-core boundary.
+- Plugin SDK v2, stable API guarantees, and a public extension governance process.
+
+**Exit criteria:** a team of 10 can share settings + kits, pair on a remote workspace, and audit agent/MCP activity · all features have an offline or self-hosted path.
+
+**Marketing milestone:** case studies from locked-down enterprises and education; sponsor/conference talks; 1.0 launch.
+
+---
+
+## Explicit non-goals
+
+- Cloning the VS Code extension marketplace.
+- Rewriting in Rust/GPUI purely for benchmark wins.
+- A mandatory account, telemetry, or cloud service.
+- Autonomous writes to production without human review.
+- Supporting every language deeply on day one — kits solve this progressively.
+
+## How phases are gated
+
+A phase closes only when: (1) its exit criteria are demonstrated in a release, (2) `npm test` and the platform CI matrix are green, (3) docs and the version in `package.json` are updated, and (4) the marketing artifact for that phase is published. Phases 2 and 3 intentionally overlap; phases 4–6 depend on the modularization in v0.26 and the SDK in v0.35.
+
+## Version to feature map (quick reference)
+
+```
+0.22.24  baseline — Vim mode
+0.23.0   Phase 0 — trust, stability, docs
+0.23.1   real Monaco workers for JS/TS/JSON/CSS/HTML
+0.24     language profiles + zero-setup runtimes
+0.25     keybindings, profiles, settings sync
+0.26     modularization + expanded E2E + a11y
+0.27     MCP client
+0.28     reviewable agent + checkpoints
+0.29     local context index + skills
+0.30     multimodal + cost controls
+0.31–34  macOS, Linux, signing, updates
+0.35–38  plugin SDK + marketplace
+0.39–45  kits for every developer
+0.46–1.0 teams, remote workspaces, collaboration, enterprise
+```

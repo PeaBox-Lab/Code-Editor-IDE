@@ -1,58 +1,78 @@
-# PeaBox IDE v0.17.0
+# PeaBox IDE v0.23.1
 
-A fast, local-first desktop code editor built with Electron. PeaBox focuses on the
-everyday loop: open a folder, edit, search, review Git changes, run code, and use a
-real terminal — without sending your source anywhere.
+**A full IDE on a USB stick. No install, no account, no cloud.**
+
+PeaBox is a portable, local-first desktop code editor built with Electron. Open a
+folder, edit, search across the workspace, review Git changes, run code, debug,
+and use a real terminal — with Git, terminal, LSP and AI built in rather than
+assembled from extensions. The portable build keeps its data in a
+`PeaBox-IDE-Data` folder beside the executable, so it works on machines where you
+cannot install software.
+
+> **Where the data goes:** editing, search, Git, terminal, run and debugging are
+> local. When you explicitly use an AI feature (chat, inline completion, file or
+> scaffold generation, README generation), the prompt, selected file content or
+> project context you provide is sent to the provider you configured. Keys are
+> encrypted with Electron `safeStorage` where available. Choose **Ollama** to keep
+> AI entirely on your machine. No telemetry is collected.
 
 ## Highlights
 
-- **Editor** — Monaco (the VS Code editor engine) with custom dark/light themes,
-  syntax highlighting for 40+ languages, bracket-pair colouring, minimap, word wrap,
-  adjustable font and tab size.
-- **Explorer** — lazy-loaded folder tree. Large folders open instantly and only
-  expanded directories are read. Right-click for new file/folder, rename, delete,
-  copy path and reveal in Explorer.
-- **Search** — async, chunked full-text search with match-case and whole-word
-  options, grouped results, highlighted snippets, and click-to-jump to line/column.
-  **Replace in files** previews matches before applying them, respects the same
-  search exclusions, and reloads affected editor tabs afterwards.
-- **Unified palette** — `Ctrl+P` fuzzy-searches every file in the workspace,
-  `Ctrl+Shift+P` runs any command, and `Ctrl+Shift+O` jumps to symbols in the active
-  document. The same palette switches modes inline with `>` and `@`; ArrowUp,
-  ArrowDown, Enter, and Escape are fully supported.
-- **Source control** — branch switching and creation, staged/unstaged sections,
-  per-file stage/unstage/discard, diff viewer, commit, pull, push, **fetch** (with a
-  dedicated Fetch button), stash and pop. Git runs through argument arrays with
-  `shell: false` and no interactive prompts. Change badges appear on files in the
-  Explorer, and the status bar shows the current branch and change count.
-- **Session restore** — reopens the last workspace, tabs, active tab, cursor
-  position and scroll offset. A folder or file passed on the command line opens
-  directly.
-- **External change protection** — open files are watched on disk and checked
-  again when the window regains focus. Clean buffers reload automatically; dirty
-  buffers prompt before a save overwrites someone else's edits.
-- **Runtimes** — F5 runs the current Python, Node, Go, PowerShell or shell file
-  with configurable runtimes. Output streams live; Shift+F5 stops the process tree.
-  When a program asks for input, the Output panel shows an input bar and forwards
-  each line to the running process's stdin. Programs run with a UTF-8 capable
-  environment, so Unicode output (box drawing, emoji, accents) works on Windows;
-  progress bars that use `\r` update in place instead of filling the panel.
-  Each runtime row has a **"Check"** button and an **"Auto-Detect"** button that
-  populates the path when the runtime is found on PATH or via the configured value.
-- **Encoding & EOL awareness** — the status bar shows the detected file encoding
-  (UTF-8, UTF-16 LE/BE, UTF-32 LE/BE with optional BOM indicator) and the current
-  line-ending mode (LF/CRLF/CR) for the active file. The `api.file.encoding` and
-  `api.file.eol` IPC handlers expose this to renderer code.
-- **Terminal** — multiple xterm.js sessions backed by node-pty with tabs,
-  resize handling and automatic fit. The shipped prebuilt node-pty binary is
-  verified against the bundled Electron runtime, so no C++ toolchain is needed.
-- **Recovery** — unsaved buffers are written to a recovery folder as you type and
-  offered back after a crash or forced exit.
-- **Settings** — theme, typography, tabs, wrapping, minimap, auto-save, terminal
-  shell, runtime paths (with a "Check" button), and search exclusions.
-- **Polished UI** — resizable sidebar and panel, status bar, breadcrumbs, toasts,
-  custom modals (no unsupported `window.prompt`), keyboard-navigable context menus,
-  light/dark themes, reduced-motion support.
+- **Editor** — Monaco with custom dark/light themes and a theme chooser, syntax
+  highlighting for 40+ languages, sticky scroll, minimap, word wrap, split and
+  diff editors, adjustable font/tab size, code metrics, outline and symbol palette.
+  Basic Vim mode is included (`hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`).
+- **Explorer** — multi-root workspaces, lazy-loaded folder tree, Git badges,
+  context menus for new file/folder, rename, delete, copy path and reveal.
+- **Search & replace** — async, chunked full-text search with match-case,
+  whole-word and regex modes, grouped highlighted results and click-to-jump.
+  Replace in files previews every match before applying and reloads affected tabs.
+- **Palette & navigation** — `Ctrl+P` fuzzy-searches files, `Ctrl+Shift+P` runs
+  commands, `Ctrl+Shift+O` jumps to symbols. Back/forward navigation, reopen
+  closed editor, breadcrumbs and a recent-folders welcome screen.
+- **Source control** — branching, staging, per-file and per-hunk stage/unstage/
+  discard, commit and amend, stash browser, fetch/pull/push, diff and hunk diff,
+  file history, blame compare and inline blame. Git uses argument arrays with
+  `shell: false` and no interactive prompts.
+- **Runtimes & tasks** — F5 runs Python, Node, Go, PowerShell or shell with live
+  output and interactive stdin; runtime autodetection and version checks; npm
+  scripts from `package.json` run directly in the terminal.
+- **Terminal** — multiple xterm.js sessions backed by node-pty, tabs, resize
+  handling, automatic fit and SSH connection helper.
+- **Language support** — built-in Monaco workers provide immediate JS/TS, JSON,
+  CSS and HTML completions and diagnostics. Start LSP servers for completion,
+  hover, signature help, go-to-definition, references, rename, code actions and
+  inlay hints. Diagnostics appear in the Problems view. DAP debugging supports
+  breakpoints, stepping, variables, call stack and a paused-line highlight.
+- **AI (opt-in)** — eight providers including OpenAI, Anthropic, Google,
+  OpenRouter, HuggingFace, Azure Foundry and local Ollama. Inline completions,
+  chat, file creation, project scaffolding, current-file editing and README
+  generation. Writes always require confirmation.
+- **Special viewers** — Markdown preview, image preview, hex view for binaries
+  and a chunked viewer for files over 5 MB.
+- **Session & recovery** — restores workspace, tabs, cursor and scroll position;
+  unsaved buffers are snapshotted and offered back after a crash or forced exit.
+  External file changes are watched and protected against accidental overwrites.
+- **Extras** — notes scratchpad, Zen mode, environment switcher, deploy command,
+  plugin commands, drag-and-drop file opening and a keyboard shortcut reference.
+- **Security** — sandboxed renderer, context isolation, strict CSP, path
+  confinement to workspace roots, atomic writes, shell-free process execution,
+  encrypted keys and a static validator that enforces these rules in CI.
+
+## Quick start
+
+Download the portable build, extract it, and run `PeaBox-IDE.exe`. All settings,
+sessions and recovery data stay beside it in `PeaBox-IDE-Data`.
+
+From source:
+
+```bat
+npm install
+npm start
+```
+
+`BUILD_WINDOWS.bat` builds the Windows portable/zip artifacts;
+`START_SOURCE.bat` validates and starts source mode.
 
 ## Keyboard shortcuts
 
@@ -61,125 +81,103 @@ real terminal — without sending your source anywhere.
 | Quick open files | `Ctrl+P` |
 | Command palette | `Ctrl+Shift+P` |
 | Go to symbol | `Ctrl+Shift+O` |
-| Open folder | `Ctrl+O` |
-| Open file | `Ctrl+Alt+O` |
-| New file | `Ctrl+N` |
-| Save / Save all | `Ctrl+S` / `Ctrl+Alt+S` |
+| Open folder / open file | `Ctrl+O` / `Ctrl+Alt+O` |
+| New file / save / save all | `Ctrl+N` / `Ctrl+S` / `Ctrl+Alt+S` |
 | Close editor | `Ctrl+W` |
-| Toggle sidebar | `Ctrl+B` |
-| Toggle panel | `Ctrl+J` |
-| Toggle terminal | ``Ctrl+` `` |
+| Sidebar / panel / terminal | `Ctrl+B` / `Ctrl+J` / ``Ctrl+` `` |
 | Explorer / Search / Git | `Ctrl+Shift+E` / `F` / `G` |
 | Replace in files | `Ctrl+Shift+H` |
 | Find / Replace / Go to line | `Ctrl+F` / `Ctrl+H` / `Ctrl+G` |
-| Editor font size up / down / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Font size up / down / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Split editor / Zen mode | `Ctrl+\` / via command palette |
 | Run / Stop | `F5` / `Shift+F5` |
+| Debug: breakpoint / continue / step | `F9` / `F5` / `F10`, `F11` |
+| Definition / references / rename | `F12` / `Shift+F12` / `F2` |
 | Settings | `Ctrl+,` |
 
 ## Requirements
 
-- Windows 10/11 (current target), macOS 13+, Linux (glibc) with Node.js 20+ and npm 10+.
-- `node-pty` ships a prebuilt binary for win32-x64 and macOS/Linux compatible versions
-  that is verified against the bundled Electron 38 runtime; no C++ toolchain is required.
-  `tools/postinstall.js` checks the prebuilt binary first and only falls back to a source
-  rebuild (then a non-fatal warning) if it cannot load.
+- **Packaged builds:** Windows 10/11 x64 (portable and zip). macOS and Linux
+  packages are planned in Phase 3 of `ROADMAP.md`.
+- **Source mode:** Windows, macOS or Linux with Node.js 20+ and npm 10+.
+- `node-pty` ships a prebuilt binary verified against the bundled Electron
+  runtime; `tools/postinstall.js` checks it and only attempts a source rebuild
+  when needed. The editor, Git, search and run panel work without a terminal.
+
+## Documentation
+
+- `ROADMAP.md` — the full phased plan from v0.23.0 to v1.0
+- `CHANGELOG.md` — release history
+- `CONTRIBUTING.md` — ground rules and development workflow
+- `AUDIT.md`, `AUDIT_REPORT.md`, `FINAL_AUDIT.md` — historical quality reviews
+- `RELEASE_NOTES_v0.16.0.md`, `RELEASE_NOTES_v0.17.0.md` — older release notes
 
 ## Development
 
 ```bat
-npm install
-npm start
-```
-
-Useful scripts:
-
-```bat
-npm run validate     :: static checks: syntax, DOM ids, icons, IPC, security
-npm run test:unit    :: node:test unit suite for shared.js
+npm run validate     :: syntax, DOM ids, icons, bridge methods, IPC, security
+npm run test:unit    :: node:test suite for shared helpers
 npm run test:e2e     :: Playwright Electron smoke test
-npm run build        :: validate + unit tests + portable/zip artifacts in dist/
+npm run lint         :: ESLint 9 flat config
+npm run test         :: validate + unit tests
+npm run build        :: validate + unit tests + Windows portable/zip in dist/
+npm run audit        :: npm audit --omit=dev
 ```
 
-`BUILD_WINDOWS.bat` and `START_SOURCE.bat` wrap the same commands and locate Node
-on `PATH` (or in a local `node\` folder).
-
-## Project layout
+### Project layout
 
 | File | Purpose |
 | --- | --- |
-| `main.js` | Electron main process: windows, persistence, IPC, filesystem, Git, runtimes, terminals, recovery. |
-| `preload.js` | Context-isolated bridge exposing a small namespaced `window.api`. |
-| `renderer.js` | The editor UI (plain classic script; Monaco/xterm are loaded first). |
-| `shared.js` | Dependency-free UMD helpers used by main, renderer and tests. |
-| `index.html` / `style.css` | Markup, icon sprite and the design system. |
-| `tests/unit.test.js` | Unit coverage for the shared helpers, fuzzy matching, symbols, Git parsing and text transforms. |
-| `tests/electron.spec.js` | End-to-end smoke test, including nested-folder regression, quick open and symbol jump. |
-| `tools/validate.js` | Static validation: syntax, DOM ids, icons, IPC parity, security. |
-| `tools/postinstall.js` | Prebuilt node-pty probe with non-fatal rebuild fallback. |
+| `main.js` | Electron main process: window, persistence, IPC, filesystem, Git, runtimes, terminals, LSP/DAP, AI, recovery |
+| `preload.js` | Context-isolated bridge exposing the namespaced `window.api` |
+| `renderer.js` | Editor UI: Monaco, explorer, tabs, search, Git, run, debug, AI, palette, settings |
+| `shared.js` | Dependency-free UMD helpers shared by main, renderer and tests |
+| `index.html` / `style.css` | Markup, icon sprite and design system |
+| `tests/unit.test.js` | Unit coverage for helpers, Git parsing, fuzzy matching, LSP framing, command builders |
+| `tests/electron.spec.js` | End-to-end smoke test including terminal and task flows |
+| `tools/validate.js` | Static architectural and security validation |
+| `tools/postinstall.js` | node-pty prebuild probe with non-fatal rebuild fallback |
+
+### Architecture
+
+```
+main process (Node + Git)  <-- IPC via contextBridge -->  renderer (Monaco + UI)
+  • window + persistence       • small namespaced api      • state + views
+  • filesystem + search        • no raw ipcRenderer       • LSP/DAP/AI wiring
+  • terminals + watchers
+  • recovery + AI keys
+```
 
 ## Data and safety
 
-- **App state, hot-exit session and recovery data** live under Electron's `userData`
-  folder: `%APPDATA%\peabox-ide` for installed builds, or a `PeaBox-IDE-Data` folder
-  next to a portable executable. `state.json` stores settings, recent folders and
-  layout; `session.json` stores open tabs, cursor positions and scroll offsets.
-- **External changes** — file watchers and a focus-time `mtime` check detect edits
-  made outside the editor. Clean tabs reload automatically and dirty tabs keep their
-  buffer until you choose Reload or Overwrite.
-- **Path confinement** — every renderer-supplied path is resolved with `realpath`
-  and checked against the open workspace roots. Symlinks cannot escape a root.
-- **Sandbox** — the renderer runs sandboxed with context isolation, a strict CSP,
-  blocked navigation/`window.open`, denied permission requests, no `nodeIntegration`
-  and no raw IPC channel names.
-- **Atomic saves** — `write-file-atomic` with `fsync` replaces direct `writeFile`.
-  Files over 50 MB, or binary/oversized reads, are refused with a clear message.
-- **Recovery** — unsaved buffers are written to a recovery folder as you type and
-  offered back after a crash or forced exit.
-
-## Architecture
-
-```
-┌─────────────────┐     IPC      ┌─────────────────┐
-│  main process   │◄────────────►│  preload bridge  │
-│  (Node + Git)   │   context    │  (contextBridge) │
-│  • Window mgmt  │   isolation  │  • namespaced    │
-│  • Filesystem   │              │    api surface   │
-│  • Git CLI      │              └─────────────────┘
-│  • Terminals    │                      │
-│  • Recovery     │                      ▼
-└─────────────────┘         ┌──────────────────┐
-                            │  renderer process │
-                            │  (Monaco + UI)   │
-                            │  • state mgmt    │
-                            │  • DOM + events  │
-                            └──────────────────┘
-```
+- State (`state.json`), hot-exit session (`session.json`), window bounds and
+  recovery snapshots live under Electron `userData` — `%APPDATA%\peabox-ide` for
+  installed builds, or `PeaBox-IDE-Data` beside a portable executable.
+- Every renderer-supplied path is resolved with `realpath` and checked against
+  the registered workspace roots; symlinks cannot escape a root.
+- Process working directories are confined to workspace roots and child
+  processes are spawned without a shell.
+- Files are saved atomically with `fsync`; oversized and binary reads are refused.
+- AI keys use `safeStorage` when available; AI features require explicit opt-in
+  and file writes require confirmation.
 
 ## Troubleshooting
 
 - **Terminal says node-pty could not be loaded** — the prebuilt binary does not
-  match this Electron version. Install "Desktop development with C++" from the
-  Visual Studio Build Tools, then run `npx electron-builder install-app-deps` and
-  restart. The editor, search, Git and run panel work without it.
-- **`npm install` prints a native rebuild warning** — the prebuilt binary did not
-  load and a source rebuild was attempted. Installation still succeeds; only the
-  terminal is affected.
-- **Editor is blank** — run `npm install` again so `monaco-editor` and `@xterm/*`
-  are present, then restart.
-- **Git commands time out** — check that Git is installed and on `PATH`, and that
-  credentials are configured for non-interactive use (PeaBox disables prompts).
-- **Packaged build fails** — ensure `npm install` completes successfully before
-  `npm run build`. If you see missing module errors, delete `node_modules` and
-  `dist`, then retry.
+  match this Electron version. Install Desktop development with C++ via Visual
+  Studio Build Tools, run `npx electron-builder install-app-deps`, and restart.
+  Everything except the terminal keeps working.
+- **Editor is blank** — rerun `npm install` so Monaco and `@xterm/*` are present.
+- **Git commands time out** — ensure Git is on `PATH` and credentials work
+  non-interactively; PeaBox disables credential prompts.
+- **Packaged build fails** — complete `npm install`, then remove `dist` and retry.
 
 ## Contributing
 
-Contributions are welcome. Please:
-1. Open an issue with the problem or feature request.
-2. Work from a fork in a feature branch.
-3. Run `npm run validate && npm run test:unit && npm run test:e2e` before submitting.
-4. Keep the build green and keep the CSP strict.
+Contributions are welcome — see `CONTRIBUTING.md`. Run
+`npm run validate && npm run test:unit && npm run test:e2e` before opening a PR,
+and keep the CSP and sandbox strict.
 
 ## License
 
-MIT
+MIT — see `LICENSE`.

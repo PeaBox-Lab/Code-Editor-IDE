@@ -129,6 +129,22 @@
     return '"' + s.replace(/"/g, '""') + '"';
   }
 
+  /** Terminal command for an npm script, with the script name quoted. */
+  function taskCommand(scriptName) {
+    var name = str(scriptName).trim();
+    if (!name) return '';
+    return 'npm run ' + quoteCmdArg(name);
+  }
+
+  /** Terminal command for an SSH connection, with host/port quoted. */
+  function sshCommand(host, port) {
+    var h = str(host).trim();
+    if (!h) return '';
+    var p = str(port || '').trim();
+    var portPart = (/^\d+$/.test(p) && p !== '22') ? ' -p ' + quoteCmdArg(p) : '';
+    return 'ssh' + portPart + ' ' + quoteCmdArg(h);
+  }
+
   function fuzzyMatch(query, text) {
     var q = str(query).toLowerCase();
     var t = str(text).toLowerCase();
@@ -1548,6 +1564,8 @@ env: 'development',
     isSubPath: isSubPath,
     splitExcludes: splitExcludes,
     quoteCmdArg: quoteCmdArg,
+    taskCommand: taskCommand,
+    sshCommand: sshCommand,
     fuzzyMatch: fuzzyMatch,
     escapeRegExp: escapeRegExp,
     scorePathMatch: scorePathMatch,

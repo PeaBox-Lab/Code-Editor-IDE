@@ -1747,6 +1747,81 @@ ipcMain.handle('ai:chat', async (_, payload) => {
   return { ok: true, text: res.text };
 });
 
+/* AI request helpers. The renderer only ever talks to these channels; every
+   write is confined to an open workspace root by the same checks used for
+   ordinary file operations. */
+
+function aiOpts(payload, messages, maxTokens, temperature) {
+  return {
+    providerId: payload && payload.provider,
+    model: payload && payload.model,
+    endpoint: payload && payload.endpoint,
+    messages: messages,
+    maxTokens: maxTokens,
+    temperature: temperature
+  };
+}
+
+ipcMain.handle('ai:complete', async (_, payload) => {
+  const messages = PB.aiCompletionMessages(
+    payload && payload.language, payload && payload.prefix, payload && payload.suffix
+  );
+  const res = await aiRequest(aiOpts(payload, messages, 256, 0.1));
+  return { ok: true, completion: PB.extractCodeFence(res.text) };
+});
+
+ipcMain.handle('ai:diagnose', async (_, payload) => {
+  try {
+    await aiRequest(aiOpts(payload, [{ role: 'user', content: 'Reply with the single word OK.' }], 8, 0));
+    return { ok: true, message: 'Connected' };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err).slice(0, 500) };
+  }
+});
+
+ipcMain.handle('ai:codegen', async (_, payload) => {
+  const messages = PB.aiCodegenMessages(
+    payload && payload.filePath, payload && payload.description, payload && payload.existingContent
+  );
+  const res = await aiRequest(aiOpts(payload, messages, 4096, 0.2));
+  return { ok: true, text: PB.extractCodeFence(res.text) };
+});
+
+ipcMain.handle('ai:scaffold', async (_, payload) => {
+  const messages = PB.aiScaffoldMessages(payload && payload.description);
+  const res = await aiRequest(aiOpts(payload, messages, 8192, 0.2));
+  return { ok: true, text: PB.extractCodeFence(res.text) };
+});
+
+ipcMain.handle('ai:edit', async (_, payload) => {
+  const messages = PB.aiEditMessages(
+    payload && payload.filePath, payload && payload.instructions, payload && payload.content
+  );
+  const res = await aiRequest(aiOpts(payload, messages, 6144, 0.2));
+  return { ok: true, text: PB.extractCodeFence(res.text) };
+});
+
+ipcMain.handle('ai:createFile', (_, payload) => {
+  const dir = assertWorkspaceDir(payload && payload.dir);
+  const check = PB.validateEntryName(payload && payload.name);
+  if (!check.ok) throw new Error(check.error);
+  const full = path.join(dir, check.value);
+  const content = String((payload && payload.content) || '');
+  if (content.length > 50 * 1024 * 1024) throw new Error('File is too large to save.');
+  writeFileAtomic.sync(full, content, { encoding: 'utf8', fsync: true });
+  addAllowed(full);
+  return { path: full };
+});
+
+ipcMain.handle('ai:createFolder', (_, payload) => {
+  const dir = assertWorkspaceDir(payload && payload.dir);
+  const check = PB.validateEntryName(payload && payload.name);
+  if (!check.ok) throw new Error(check.error);
+  const full = path.join(dir, check.value);
+  if (!fs.existsSync(full)) fs.mkdirSync(full);
+  return { path: full };
+});
+
 /* ---------------- IPC: recovery ---------------- */
 
 ipcMain.handle('recovery:save', (_, payload) => {

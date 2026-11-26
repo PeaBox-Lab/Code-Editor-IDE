@@ -63,6 +63,29 @@ const createdPath = path.join(fixture, 'src', 'created-by-test.js');
     await win.waitForFunction(() => document.querySelectorAll('.tab').length === 1);
     assert.ok(await win.evaluate(() => !!window.monaco && !!document.querySelector('.monaco-editor')), 'Monaco did not initialize');
 
+    // Regression: real Monaco language workers must load from the portable
+    // file:// build. The inert placeholder used before v0.23.1 returned no
+    // TypeScript completions.
+    const tsWorkerReady = await win.evaluate(async () => {
+      const check = async () => {
+        const model = window.monaco.editor.getModels().find((m) => m.uri.path.endsWith('leaf.js'));
+        const tsApi = window.monaco.languages.typescript;
+        if (!model || !tsApi || typeof tsApi.getJavaScriptWorker !== 'function') return false;
+        const getWorker = await tsApi.getJavaScriptWorker();
+        const worker = await getWorker(model.uri);
+        const result = await worker.getCompletionsAtPosition(
+          model.uri.toString(),
+          Math.max(0, model.getValue().length - 1)
+        );
+        return !!(result && Array.isArray(result.entries));
+      };
+      return await Promise.race([
+        check(),
+        new Promise((resolve) => setTimeout(() => resolve(false), 15000))
+      ]);
+    });
+    assert.ok(tsWorkerReady, 'Monaco TypeScript worker did not respond');
+
     // Open a top-level file as well.
     await win.locator('.tree-row', { hasText: 'app.py' }).first().click();
     await win.waitForFunction(() => document.querySelectorAll('.tab').length === 2);
@@ -239,6 +262,25 @@ const createdPath = path.join(fixture, 'src', 'created-by-test.js');
       { timeout: 20000 }
     );
 
+    // Regression: Run Task must reach the terminal through api.terminal.input.
+    await win.keyboard.press('Control+Shift+P');
+    await win.waitForSelector('#command-palette-overlay:not(.hidden)');
+    await win.fill('#command-palette-input', '>npm script');
+    await win.waitForFunction(
+      () => Array.from(document.querySelectorAll('#command-palette-results .palette-item'))
+        .some((n) => n.textContent.includes('Task: Run npm script')),
+      null,
+      { timeout: 10000 }
+    );
+    await win.locator('#command-palette-results .palette-item', { hasText: 'Task: Run npm script' }).first().click();
+    await win.waitForSelector('#modal:not(.hidden)', { timeout: 10000 });
+    await win.locator('#modalBody .modal-item', { hasText: 'peabox-task-check' }).first().click();
+    await win.waitForFunction(
+      () => (document.querySelector('.terminal-pane.active .xterm-rows') || {}).textContent?.includes('PEABOX_TASK_OK'),
+      null,
+      { timeout: 25000 }
+    );
+
     assert.equal(
       fs.readFileSync(createdPath, 'utf8').trim(),
       'const createdByTest = true;',
@@ -246,7 +288,7 @@ const createdPath = path.join(fixture, 'src', 'created-by-test.js');
     );
 
     assert.deepEqual(pageErrors, [], 'renderer threw uncaught errors');
-    console.log('E2E PASS: boot, nested folder, editor, search, theme, settings, palette, quick open, symbol jump, file create/save, open file, interactive run input, live terminal');
+    console.log('E2E PASS: boot, nested folder, editor, search, theme, settings, palette, quick open, symbol jump, file create/save, open file, interactive run input, live terminal, run task');
   } finally {
     await app.close();
     try { fs.rmSync(createdPath, { force: true }); } catch { /* ignore */ }

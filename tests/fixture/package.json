@@ -1,0 +1,8 @@
+{
+  "name": "peabox-e2e-fixture",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "peabox-task-check": "echo PEABOX_TASK_OK"
+  }
+}
