@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.26.14 · **Updated:** 28 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.26.15 · **Updated:** 28 Nov 2026
 
 ## Product thesis
 
@@ -75,7 +75,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 - [x] Named theme registry and live-preview theme picker.
 - Replace non-core extras (Vim, notes, deploy, SSH) with bundled first-party plugins once the SDK exists (Phase 4).
 
-### v0.26 — Safety net & modularization (v0.26.14 in progress)
+### v0.26 — Safety net & modularization (v0.26.15 in progress)
 - Split `renderer.js` into `renderer/core`, `renderer/git`, `renderer/search`, `renderer/lsp`, `renderer/ai`, `renderer/debug` while keeping the validator as the contract.
 - [x] Classic-script renderer namespace, DOM helper module and load-order contract.
 - [x] Shared renderer context for session state and core accessors.
@@ -86,6 +86,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 - [x] LSP server, language profile and symbol navigation module behind a boot-entry host bridge.
 - [x] AI completions, chat, key management and file generation module behind a boot-entry host bridge.
 - [x] DAP debugging, debugger controls and Monaco breakpoints module behind a boot-entry host bridge.
+- [x] Core shell module for theme, layout, persistence, navigation and view switching.
 - Split `main.js` IPC handlers into modules behind the same channel surface: settings sync done.
 - [x] Settings-sync IPC module with the same six channels and dialog authorization.
 - [x] E2E: search/replace, Git stage/commit, run with stdin, task flow.
@@ -252,6 +253,7 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.26.12  LSP and language-profile renderer module
 0.26.13  AI renderer module
 0.26.14  Debug/DAP renderer module
+0.26.15  Core shell renderer module
 0.26     safety net and modularization
 0.26     modularization + expanded E2E + a11y
 0.27     MCP client

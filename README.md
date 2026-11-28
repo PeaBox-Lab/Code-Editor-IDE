@@ -1,4 +1,4 @@
-# PeaBox IDE v0.26.14
+# PeaBox IDE v0.26.15
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -163,7 +163,8 @@ npm run audit        :: npm audit --omit=dev
 | `renderer/lsp.js` | Language profiles, LSP servers, Monaco providers and symbol navigation |
 | `renderer/ai.js` | AI completions, chat, provider keys, file creation and scaffolding |
 | `renderer/debug.js` | DAP sessions, debugger controls, stack/variables and Monaco breakpoints |
-| `renderer.js` | Editor UI boot entry: Monaco, explorer, tabs, Git wiring, run, palette, settings |
+| `renderer/core.js` | Theme, layout, persistence, navigation history and view switching |
+| `renderer.js` | Editor UI boot entry: Monaco, explorer, tabs, run, problems, palette, settings |
 | `shared.js` | Dependency-free UMD helpers shared by main, renderer and tests |
 | `index.html` / `style.css` | Markup, icon sprite and design system |
 | `tests/unit.test.js` | Unit coverage for helpers, Git parsing, fuzzy matching, LSP framing, command builders |

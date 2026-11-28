@@ -17,8 +17,9 @@ const REQUIRED = [
   'main.js', 'main/settings-sync.js', 'preload.js', 'renderer/dom.js',
   'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
-  'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js', 'renderer.js',
-  'shared.js', 'index.html', 'style.css', 'package.json',
+  'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
+  'renderer/core.js', 'renderer.js', 'shared.js', 'index.html',
+  'style.css', 'package.json',
   '.github/workflows/ci.yml'
 ];
 
@@ -37,8 +38,9 @@ const SCRIPTS = [
   'main.js', 'main/settings-sync.js', 'preload.js', 'renderer/dom.js',
   'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
-  'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js', 'renderer.js',
-  'shared.js', 'tools/validate.js', 'tools/postinstall.js',
+  'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
+  'renderer/core.js', 'renderer.js', 'shared.js',
+  'tools/validate.js', 'tools/postinstall.js',
   'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
 ];
 for (const file of SCRIPTS) {
@@ -58,7 +60,7 @@ const RENDERER_MODULES = [
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js',
   'renderer/paths.js', 'renderer/search.js', 'renderer/git.js',
   'renderer/git-gutter.js', 'renderer/lsp.js', 'renderer/ai.js',
-  'renderer/debug.js', 'renderer.js'
+  'renderer/debug.js', 'renderer/core.js', 'renderer.js'
 ];
 const renderer = RENDERER_MODULES.map(read).join('\n');
 const preload = read('preload.js');
@@ -71,10 +73,10 @@ const scriptOrder = [
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js',
   'renderer/paths.js', 'renderer/search.js', 'renderer/git.js',
   'renderer/git-gutter.js', 'renderer/lsp.js', 'renderer/ai.js',
-  'renderer/debug.js', 'renderer.js'
+  'renderer/debug.js', 'renderer/core.js', 'renderer.js'
 ].map((file) => html.indexOf('src="' + file + '"'));
 if (!scriptOrder.every((index, i) => index >= 0 && (i === 0 || index > scriptOrder[i - 1]))) {
-  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, then renderer.js.');
+  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, then renderer.js.');
 }
 
 const hostMatch = read('renderer.js').match(/window\.PeaBoxRenderer\.host\s*=\s*\{([\s\S]*?)\};/);
@@ -82,7 +84,8 @@ const hostCallbacks = [
   'showModal', 'showView', 'reloadEntry', 'refreshExplorer', 'openFile',
   'maybeRefreshGit', 'openVirtual', 'showOutput', 'persistSoon', 'scheduleGitGutter',
   'ensureFileIndex', 'createTerminal', 'showPanel',
-  'settingsRow', 'textInput', 'checkbox', 'selectInput'
+  'settingsRow', 'textInput', 'checkbox', 'selectInput',
+  'refreshGit', 'activateEntry', 'fitTerminal', 'terminalTheme'
 ];
 if (!hostMatch) problems.push('renderer.js must register window.PeaBoxRenderer.host.');
 else {
@@ -161,6 +164,22 @@ else {
   for (const name of debugExports) {
     if (!new RegExp('\\b' + name + '\\b').test(debugExportMatch[1])) {
       problems.push('Renderer Debug module is missing export: ' + name);
+    }
+  }
+}
+
+const coreExportMatch = read('renderer/core.js').match(/ns\.core\s*=\s*\{([\s\S]*?)\};/);
+const coreExports = [
+  'chooseThemeFlow', 'applyTheme', 'applyLayout', 'applyEditorOptions',
+  'bindResizers', 'persistSoon', 'pushNav', 'navBack', 'navForward',
+  'cycleTabs', 'sessionSoon', 'sessionNow', 'persistNow', 'showView',
+  'toggleSidebar'
+];
+if (!coreExportMatch) problems.push('renderer/core.js must export window.PeaBoxRenderer.core.');
+else {
+  for (const name of coreExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(coreExportMatch[1])) {
+      problems.push('Renderer Core module is missing export: ' + name);
     }
   }
 }

@@ -7,6 +7,23 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.26.15] — 2026-11-28
+
+### Added
+
+- `renderer/core.js` owns theme selection and application, layout/resizer
+  binding, state/session persistence, navigation history and view switching.
+  Editor, terminal and Git callbacks are resolved through the validated
+  `window.PeaBoxRenderer.host` bridge.
+
+### Changed
+
+- `renderer.js` now consumes the Core module instead of defining those shell
+  flows locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → boot load order, required host callbacks
+  and Core exports.
+
 ## [0.26.14] — 2026-11-28
 
 ### Added
@@ -421,6 +438,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.26.15]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.15
 [0.26.14]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.14
 [0.26.13]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.13
 [0.26.12]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.12
