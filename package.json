@@ -1,6 +1,6 @@
 {
   "name": "peabox-ide",
-  "version": "0.23.1",
+  "version": "0.26.14",
   "private": true,
   "description": "A fast, local-first desktop code editor with a lazy explorer, async search, Git integration, runtimes, terminals and crash recovery.",
   "main": "main.js",
@@ -17,10 +17,17 @@
     "test:unit": "node --test tests/unit.test.js",
     "test:e2e": "node tests/electron.spec.js",
     "lint": "eslint .",
-    "build": "npm run validate && npm run test:unit && electron-builder --win portable zip --x64",
+    "build": "npm run validate && npm run test:unit && electron-builder --win portable zip nsis --x64",
     "build:portable": "npm run build",
+    "build:win": "npm run validate && npm run test:unit && electron-builder --win portable zip nsis --x64",
+    "build:win-installer": "npm run validate && npm run test:unit && electron-builder --win nsis --x64",
+    "build:mac": "npm run validate && npm run test:unit && electron-builder --mac dmg zip --x64 --arm64",
+    "build:mac-unsigned": "npm run validate && npm run test:unit && electron-builder --mac dmg zip --x64 --arm64 --config.mac.notarize=false --config.mac.hardenedRuntime=false",
+    "build:linux": "npm run validate && npm run test:unit && electron-builder --linux AppImage deb --x64",
+    "signing:check": "node tools/signing-check.js",
     "postinstall": "node tools/postinstall.js",
-    "audit": "npm audit --omit=dev"
+    "audit": "npm audit --omit=dev",
+    "demo:capture": "node tools/capture-demo.js"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
@@ -38,34 +45,110 @@
   "build": {
     "appId": "com.peabox.ide",
     "productName": "PeaBox IDE",
-    "artifactName": "PeaBox-IDE-${version}-Windows-${arch}.${ext}",
     "asar": true,
     "npmRebuild": false,
     "asarUnpack": [
       "node_modules/node-pty/**/*"
     ],
+    "afterAllArtifactBuild": "tools/sign-artifacts.js",
     "files": [
       "main.js",
+      "main/settings-sync.js",
       "preload.js",
       "renderer.js",
+      "renderer/**/*",
       "shared.js",
       "index.html",
       "style.css",
       "package.json",
       "tests/**/*",
       "tools/**/*",
+      "build/entitlements.mac.plist",
+      "docs/**/*",
       "README.md",
       "AUDIT.md",
       "ROADMAP.md",
       "CHANGELOG.md",
       "CONTRIBUTING.md",
       "LICENSE",
+      "SIGNING.md",
       "!**/*.map"
     ],
+    "nsis": {
+      "artifactName": "PeaBox-IDE-${version}-Windows-${arch}-Installer.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
     "win": {
+      "artifactName": "PeaBox-IDE-${version}-Windows-${arch}.${ext}",
+      "signtoolOptions": {
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      },
       "target": [
-        "portable",
-        "zip"
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "artifactName": "PeaBox-IDE-${version}-macOS-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "notarize": true,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "artifactName": "PeaBox-IDE-${version}-Linux-${arch}.${ext}",
+      "category": "Development",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     }
   }

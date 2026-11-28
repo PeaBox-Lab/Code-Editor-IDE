@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.23.1 · **Updated:** 26 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.26.14 · **Updated:** 28 Nov 2026
 
 ## Product thesis
 
@@ -58,23 +58,43 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 
 **Goal:** a developer can open a project in any common language and get completions, diagnostics, formatting and debugging without typing a path into Settings.
 
-### v0.24 — Language profiles
-- Build on the v0.23.1 Monaco workers with one-click language profiles; keep LSP for deeper analysis.
-- Bundled profiles for JavaScript/TypeScript, Python, Go, Rust, Java, C/C++, PHP, Ruby, C#, SQL, shell/YAML.
-- One-click "Install language support" flow: detect runtime, resolve language server, start it, show version.
-- Formatter-on-save profiles: Prettier, Ruff/Black, gofmt, rustfmt, clang-format.
+### v0.24 — Language profiles (v0.24.2 complete)
+- [x] Build on the v0.23.1 Monaco workers with language-profile detection and one-click LSP start; keep LSP for deeper analysis.
+- [x] Complete the LSP `initialize` handshake and publish capabilities so wired providers match server support.
+- [x] Bundled profiles for the full v0.24 set: JS/TS, Python, Go, Rust, C/C++, C#, Java, PHP, Ruby, SQL and Shell/YAML.
+- [x] Runtime version check and guided install command (placed in a terminal for review; never auto-executed).
+- [x] Formatter-on-save profiles: Prettier, Ruff, gofmt, rustfmt, clang-format and the other bundled profile tools.
 
-### v0.25 — Daily-driver ergonomics
-- Keybinding editor with conflict detection and JSON import/export.
-- Settings profiles (work/personal/education) and settings sync via a git repo or file.
-- Quick-open workspace switching, multi-root improvements, better theme picker.
+### v0.25 — Daily-driver ergonomics (v0.25.6 complete)
+- [x] Keybinding editor with conflict detection and JSON import/export.
+- [x] Settings profiles (work/personal/education) and local JSON file sync.
+- [x] Cross-platform release signing scaffold (Windows, macOS, Linux).
+- [x] Settings sync through a local Git repo.
+- [x] Quick-open workspace switching (`Ctrl+Alt+P`, `%` prefix).
+- [x] Multi-root persistence, root removal and cross-root quick-open indexing.
+- [x] Named theme registry and live-preview theme picker.
 - Replace non-core extras (Vim, notes, deploy, SSH) with bundled first-party plugins once the SDK exists (Phase 4).
 
-### v0.26 — Safety net & modularization
+### v0.26 — Safety net & modularization (v0.26.14 in progress)
 - Split `renderer.js` into `renderer/core`, `renderer/git`, `renderer/search`, `renderer/lsp`, `renderer/ai`, `renderer/debug` while keeping the validator as the contract.
-- Split `main.js` IPC handlers into modules behind the same channel surface.
-- Expand E2E: search/replace, Git stage/commit, LSP rename, breakpoints, run with stdin, task flow.
-- Accessibility pass: focus order, keyboard-only navigation, ARIA labels, reduced motion.
+- [x] Classic-script renderer namespace, DOM helper module and load-order contract.
+- [x] Shared renderer context for session state and core accessors.
+- [x] Shared renderer modal and path helper modules.
+- [x] Search and replace domain module behind a boot-entry host bridge.
+- [x] Git status and actions module behind a boot-entry host bridge.
+- [x] Git gutter and inline-blame module behind a boot-entry host bridge.
+- [x] LSP server, language profile and symbol navigation module behind a boot-entry host bridge.
+- [x] AI completions, chat, key management and file generation module behind a boot-entry host bridge.
+- [x] DAP debugging, debugger controls and Monaco breakpoints module behind a boot-entry host bridge.
+- Split `main.js` IPC handlers into modules behind the same channel surface: settings sync done.
+- [x] Settings-sync IPC module with the same six channels and dialog authorization.
+- [x] E2E: search/replace, Git stage/commit, run with stdin, task flow.
+- [x] E2E: LSP rename and breakpoints with main-process stubs.
+- [x] Accessibility: skip link, keyboard tree/palette navigation, ARIA labels, reduced motion.
+- [x] Cross-platform CI matrix, signing readiness checks and artifact uploads.
+- [x] Optional NSIS installer alongside the portable build.
+- [x] Zero-setup comparison page and reproducible demo capture.
+- [x] Documentation cleanup and old `dist/` artifact pruning.
 
 **Exit criteria:** fresh install + open a repo in each of 4 test languages → IntelliSense and format-on-save work in under 5 minutes, no settings edits · `npm test` green with expanded E2E.
 
@@ -207,8 +227,32 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.22.24  baseline — Vim mode
 0.23.0   Phase 0 — trust, stability, docs
 0.23.1   real Monaco workers for JS/TS/JSON/CSS/HTML
-0.24     language profiles + zero-setup runtimes
-0.25     keybindings, profiles, settings sync
+0.24.0   language profile detection + LSP handshake
+0.24.1   full profile set + runtime check + guided install
+0.24.2   formatter-on-save profiles (v0.24 complete)
+0.25.0   editable keybindings with conflict detection + JSON import/export
+0.25.1   settings profiles and local JSON file sync
+0.25.2   cross-platform signing scaffold
+0.25.3   git-backed settings sync
+0.25.4   quick-open workspace switching
+0.25.5   multi-root workspace improvements
+0.25.6   named themes and live-preview theme picker
+0.26.0   accessibility pass and expanded search/replace E2E
+0.26.1   settings-sync IPC module
+0.26.2   Git stage/commit E2E coverage
+0.26.3   distribution readiness: installer, CI, signing docs, marketing
+0.26.4   LSP rename and breakpoint E2E coverage
+0.26.5   renderer namespace and DOM helper module
+0.26.6   shared renderer context
+0.26.7   shared renderer path helpers
+0.26.8   shared renderer modal helpers
+0.26.9   search and replace renderer module
+0.26.10  Git status and actions renderer module
+0.26.11  Git gutter and inline-blame renderer module
+0.26.12  LSP and language-profile renderer module
+0.26.13  AI renderer module
+0.26.14  Debug/DAP renderer module
+0.26     safety net and modularization
 0.26     modularization + expanded E2E + a11y
 0.27     MCP client
 0.28     reviewable agent + checkpoints

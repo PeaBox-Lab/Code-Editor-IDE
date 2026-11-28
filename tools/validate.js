@@ -14,18 +14,33 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const exists = (p) => fs.existsSync(path.join(root, p));
 
 const REQUIRED = [
-  'main.js', 'preload.js', 'renderer.js', 'shared.js',
-  'index.html', 'style.css', 'package.json'
+  'main.js', 'main/settings-sync.js', 'preload.js', 'renderer/dom.js',
+  'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
+  'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
+  'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js', 'renderer.js',
+  'shared.js', 'index.html', 'style.css', 'package.json',
+  '.github/workflows/ci.yml'
 ];
 
 for (const file of REQUIRED) {
   if (!exists(file)) problems.push('Missing required file: ' + file);
 }
-for (const doc of ['LICENSE', 'ROADMAP.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'eslint.config.js']) {
+for (const doc of [
+  'LICENSE', 'ROADMAP.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'eslint.config.js',
+  'SIGNING.md', 'docs/zero-setup.md', 'docs/demo/peabox-zero-setup.gif',
+  'docs/demo/peabox-zero-setup.mp4'
+]) {
   if (!exists(doc)) problems.push('Missing required document/config: ' + doc);
 }
 
-const SCRIPTS = ['main.js', 'preload.js', 'renderer.js', 'shared.js', 'tools/validate.js', 'tools/postinstall.js'];
+const SCRIPTS = [
+  'main.js', 'main/settings-sync.js', 'preload.js', 'renderer/dom.js',
+  'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
+  'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
+  'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js', 'renderer.js',
+  'shared.js', 'tools/validate.js', 'tools/postinstall.js',
+  'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
+];
 for (const file of SCRIPTS) {
   if (!exists(file)) continue;
   const res = spawnSync(process.execPath, ['--check', path.join(root, file)], { encoding: 'utf8' });
@@ -39,10 +54,116 @@ if (problems.length) {
 }
 
 const html = read('index.html');
-const renderer = read('renderer.js');
+const RENDERER_MODULES = [
+  'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js',
+  'renderer/paths.js', 'renderer/search.js', 'renderer/git.js',
+  'renderer/git-gutter.js', 'renderer/lsp.js', 'renderer/ai.js',
+  'renderer/debug.js', 'renderer.js'
+];
+const renderer = RENDERER_MODULES.map(read).join('\n');
 const preload = read('preload.js');
 const main = read('main.js');
+const mainSettingsSync = read('main/settings-sync.js');
+const mainContracts = main + '\n' + mainSettingsSync;
 const pkg = JSON.parse(read('package.json'));
+
+const scriptOrder = [
+  'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js',
+  'renderer/paths.js', 'renderer/search.js', 'renderer/git.js',
+  'renderer/git-gutter.js', 'renderer/lsp.js', 'renderer/ai.js',
+  'renderer/debug.js', 'renderer.js'
+].map((file) => html.indexOf('src="' + file + '"'));
+if (!scriptOrder.every((index, i) => index >= 0 && (i === 0 || index > scriptOrder[i - 1]))) {
+  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, then renderer.js.');
+}
+
+const hostMatch = read('renderer.js').match(/window\.PeaBoxRenderer\.host\s*=\s*\{([\s\S]*?)\};/);
+const hostCallbacks = [
+  'showModal', 'showView', 'reloadEntry', 'refreshExplorer', 'openFile',
+  'maybeRefreshGit', 'openVirtual', 'showOutput', 'persistSoon', 'scheduleGitGutter',
+  'ensureFileIndex', 'createTerminal', 'showPanel',
+  'settingsRow', 'textInput', 'checkbox', 'selectInput'
+];
+if (!hostMatch) problems.push('renderer.js must register window.PeaBoxRenderer.host.');
+else {
+  for (const callback of hostCallbacks) {
+    if (!new RegExp('\\b' + callback + '\\b').test(hostMatch[1])) {
+      problems.push('Renderer host bridge is missing callback: ' + callback);
+    }
+  }
+}
+
+const gitExportMatch = read('renderer/git.js').match(/ns\.git\s*=\s*\{([\s\S]*?)\};/);
+const gitExports = [
+  'gitCodeFor', 'maybeRefreshGit', 'refreshGit', 'renderGit', 'gitSimple',
+  'commitChanges', 'gitBulk', 'gitFullFetch'
+];
+if (!gitExportMatch) problems.push('renderer/git.js must export window.PeaBoxRenderer.git.');
+else {
+  for (const name of gitExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(gitExportMatch[1])) {
+      problems.push('Renderer Git module is missing export: ' + name);
+    }
+  }
+}
+
+const gutterExportMatch = read('renderer/git-gutter.js').match(/ns\.gitGutter\s*=\s*\{([\s\S]*?)\};/);
+const gutterExports = [
+  'scheduleGitGutter', 'toggleInlineBlame', 'applyInlineBlame', 'clearInlineBlame',
+  'wireBlameHover'
+];
+if (!gutterExportMatch) problems.push('renderer/git-gutter.js must export window.PeaBoxRenderer.gitGutter.');
+else {
+  for (const name of gutterExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(gutterExportMatch[1])) {
+      problems.push('Renderer Git gutter module is missing export: ' + name);
+    }
+  }
+}
+
+const lspExportMatch = read('renderer/lsp.js').match(/ns\.lsp\s*=\s*\{([\s\S]*?)\};/);
+const lspExports = [
+  'showLspServers', 'showLanguageProfiles', 'openLspStart', 'wireLspToEditor',
+  'goToDefinition', 'findLspReferences', 'renameSymbolLsp'
+];
+if (!lspExportMatch) problems.push('renderer/lsp.js must export window.PeaBoxRenderer.lsp.');
+else {
+  for (const name of lspExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(lspExportMatch[1])) {
+      problems.push('Renderer LSP module is missing export: ' + name);
+    }
+  }
+}
+
+const aiExportMatch = read('renderer/ai.js').match(/ns\.ai\s*=\s*\{([\s\S]*?)\};/);
+const aiExports = [
+  'initAi', 'wireAiLanguages', 'triggerAiCompletion', 'openAiChat',
+  'openAiSettings', 'openAiFileCreator', 'openAiProjectScaffold',
+  'applyAiToCurrentFile'
+];
+if (!aiExportMatch) problems.push('renderer/ai.js must export window.PeaBoxRenderer.ai.');
+else {
+  for (const name of aiExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(aiExportMatch[1])) {
+      problems.push('Renderer AI module is missing export: ' + name);
+    }
+  }
+}
+
+const debugExportMatch = read('renderer/debug.js').match(/ns\.debug\s*=\s*\{([\s\S]*?)\};/);
+const debugExports = [
+  'startDebugFlow', 'stopDebugSession', 'debugContinue', 'debugStepOver',
+  'toggleBreakpoint', 'applyBreakpointDecorations', 'sendBreakpointsToAdapter',
+  'highlightPausedLine', 'wireDebugUi', 'debugToggleBreakpointAtCursor'
+];
+if (!debugExportMatch) problems.push('renderer/debug.js must export window.PeaBoxRenderer.debug.');
+else {
+  for (const name of debugExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(debugExportMatch[1])) {
+      problems.push('Renderer Debug module is missing export: ' + name);
+    }
+  }
+}
 
 /* ---- DOM ids ---- */
 
@@ -116,9 +237,9 @@ if (cmdStart >= 0) {
 /* ---- IPC channels ---- */
 
 const mainHandles = new Set([
-  ...Array.from(main.matchAll(/ipcMain\.(?:handle|on)\('([^']+)'/g), (m) => m[1])
+  ...Array.from(mainContracts.matchAll(/ipcMain\.(?:handle|on)\('([^']+)'/g), (m) => m[1])
 ]);
-const mainSends = new Set(Array.from(main.matchAll(/\bsend\('([^']+)'/g), (m) => m[1]));
+const mainSends = new Set(Array.from(mainContracts.matchAll(/\bsend\('([^']+)'/g), (m) => m[1]));
 const preloadInvokes = new Set([
   ...Array.from(preload.matchAll(/\binvoke\('([^']+)'/g), (m) => m[1]),
   ...Array.from(preload.matchAll(/\bsend\('([^']+)'/g), (m) => m[1])
@@ -132,13 +253,32 @@ for (const channel of preloadSubscribes) {
   if (!mainSends.has(channel)) problems.push('Preload subscribes to channel main never sends: ' + channel);
 }
 
+const requiredSettingsChannels = [
+  'settings:exportFile', 'settings:importFile',
+  'settings:gitChooseRepo', 'settings:gitStatus', 'settings:gitPush', 'settings:gitPull'
+];
+for (const channel of requiredSettingsChannels) {
+  if (!mainHandles.has(channel)) problems.push('Missing settings sync IPC channel: ' + channel);
+}
+for (const method of ['exportFile', 'importFile', 'gitChooseRepo', 'gitStatus', 'gitPush', 'gitPull']) {
+  if (!apiMethods.get('settings') || !apiMethods.get('settings').has(method)) {
+    problems.push('Missing preload settings method: api.settings.' + method);
+  }
+}
+if (!/registerSettingsSyncIpc\(/.test(main)) {
+  problems.push('main.js must register the settings-sync IPC module.');
+}
+if (!/module\.exports[\s\S]*registerSettingsSyncIpc/.test(mainSettingsSync)) {
+  problems.push('main/settings-sync.js must export registerSettingsSyncIpc.');
+}
+
 /* ---- security checks ---- */
 
 if (/window\.(prompt|confirm)\s*\(/.test(renderer)) problems.push('Renderer uses unsupported window.prompt/window.confirm.');
-if (/nodeIntegration\s*:\s*true/.test(main)) problems.push('nodeIntegration must not be enabled.');
-if (/contextIsolation\s*:\s*false/.test(main)) problems.push('contextIsolation must stay enabled.');
-if (/sandbox\s*:\s*false/.test(main)) problems.push('sandbox must stay enabled.');
-if (/shell\s*:\s*true/.test(main)) problems.push('Child processes must not use shell: true.');
+if (/nodeIntegration\s*:\s*true/.test(mainContracts)) problems.push('nodeIntegration must not be enabled.');
+if (/contextIsolation\s*:\s*false/.test(mainContracts)) problems.push('contextIsolation must stay enabled.');
+if (/sandbox\s*:\s*false/.test(mainContracts)) problems.push('sandbox must stay enabled.');
+if (/shell\s*:\s*true/.test(mainContracts)) problems.push('Child processes must not use shell: true.');
 if (/'unsafe-inline'[^;]*script-src|script-src[^;]*'unsafe-inline'/.test(html)) {
   problems.push('CSP must not allow unsafe-inline scripts.');
 }
@@ -152,8 +292,75 @@ if (!read('README.md').includes('# PeaBox IDE v' + pkg.version)) {
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('shared.js')) {
   problems.push('electron-builder files must include shared.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('renderer/**/*')) {
+  problems.push('electron-builder files must include renderer/**/*.');
+}
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/settings-sync.js')) {
+  problems.push('electron-builder files must include main/settings-sync.js.');
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
+}
+if (!pkg.scripts || !pkg.scripts['signing:check']) {
+  problems.push('package.json needs a signing:check script.');
+}
+if (!pkg.build || !pkg.build.win || !pkg.build.mac || !pkg.build.linux) {
+  problems.push('electron-builder config must cover win, mac and linux targets.');
+}
+const signtool = pkg.build && pkg.build.win && pkg.build.win.signtoolOptions
+  ? pkg.build.win.signtoolOptions : {};
+const signingHashes = Array.isArray(signtool.signingHashAlgorithms)
+  ? signtool.signingHashAlgorithms : [];
+if (signingHashes.indexOf('sha256') < 0) {
+  problems.push('Windows signing must use SHA-256.');
+}
+if (!pkg.build || !pkg.build.mac || pkg.build.mac.hardenedRuntime !== true || pkg.build.mac.notarize !== true) {
+  problems.push('macOS builds need hardenedRuntime and notarization enabled.');
+}
+if (!pkg.build || pkg.build.afterAllArtifactBuild !== 'tools/sign-artifacts.js') {
+  problems.push('Linux package signing hook must be registered.');
+}
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('SIGNING.md')) {
+  problems.push('electron-builder files must include SIGNING.md.');
+}
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('docs/**/*')) {
+  problems.push('electron-builder files must include docs/**/*.');
+}
+
+/* ---- release matrix, installer and marketing contract ---- */
+
+if (!pkg.scripts || !pkg.scripts['build:win-installer']) {
+  problems.push('package.json needs a build:win-installer script.');
+}
+if (!pkg.scripts || !pkg.scripts.build || !pkg.scripts.build.includes('nsis')) {
+  problems.push('The default Windows build must include the NSIS installer target.');
+}
+if (!pkg.scripts || !pkg.scripts['build:mac-unsigned']) {
+  problems.push('package.json needs a build:mac-unsigned verification script.');
+}
+const winNsis = pkg.build && pkg.build.nsis ? pkg.build.nsis : {};
+const winTargets = pkg.build && pkg.build.win && Array.isArray(pkg.build.win.target)
+  ? pkg.build.win.target.map((t) => t.target) : [];
+if (winNsis.oneClick !== false || !winTargets.includes('nsis')) {
+  problems.push('Windows config must include a per-user NSIS installer target.');
+}
+if (!pkg.scripts || !pkg.scripts['demo:capture']) {
+  problems.push('package.json needs a demo:capture script.');
+}
+
+const workflow = read('.github/workflows/ci.yml');
+for (const runner of ['windows-latest', 'macos-latest', 'ubuntu-latest']) {
+  if (!workflow.includes(runner)) problems.push('CI matrix is missing runner: ' + runner);
+}
+for (const step of [
+  'npm test', 'npm run lint', 'npm run test:e2e', 'npm run signing:check',
+  'build:mac-unsigned'
+]) {
+  if (!workflow.includes(step)) problems.push('CI workflow is missing step: ' + step);
+}
+const zeroSetupDoc = read('docs/zero-setup.md');
+for (const asset of ['peabox-zero-setup.gif', 'peabox-zero-setup.mp4']) {
+  if (!zeroSetupDoc.includes(asset)) problems.push('Zero-setup page is missing demo link: ' + asset);
 }
 
 function fail() {

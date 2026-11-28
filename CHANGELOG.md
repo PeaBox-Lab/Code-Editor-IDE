@@ -7,6 +7,359 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.26.14] — 2026-11-28
+
+### Added
+
+- `renderer/debug.js` owns DAP session startup/shutdown, debug toolbar controls,
+  stack and variables panes, breakpoint decorations, paused-line highlighting
+  and DAP event handling. File opening, panel selection and debug commands are
+  resolved through the boot entry and the validated host bridge.
+
+### Changed
+
+- `renderer.js` now consumes the Debug module instead of defining those flows
+  locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → boot load order and Debug exports.
+
+## [0.26.13] — 2026-11-28
+
+### Added
+
+- `renderer/ai.js` owns inline completions, AI chat, provider key management,
+  AI file creation, project scaffolding and apply-to-current-file flows.
+  Settings controls and explorer/persistence callbacks are resolved through
+  the validated `window.PeaBoxRenderer.host` bridge.
+
+### Changed
+
+- `renderer.js` now consumes the AI module instead of defining those flows
+  locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → boot load order, required host callbacks and AI exports.
+
+## [0.26.12] — 2026-11-28
+
+### Added
+
+- `renderer/lsp.js` owns language-server listing/start flows, language profile
+  detection, Monaco LSP providers, definition/references/rename navigation and
+  wire-to-editor setup. Explorer, terminal and output callbacks are resolved
+  through the validated `window.PeaBoxRenderer.host` bridge.
+
+### Changed
+
+- `renderer.js` now consumes the LSP module instead of defining those flows
+  locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → boot load order, required host callbacks and LSP exports.
+
+## [0.26.11] — 2026-11-27
+
+### Added
+
+- `renderer/git-gutter.js` owns Monaco diff gutter decorations, blame caching,
+  inline blame and blame hover providers.
+
+### Changed
+
+- `renderer.js` now consumes the Git gutter module instead of defining those
+  flows locally; the host bridge keeps `scheduleGitGutter` available to the
+  Git actions module.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → boot load order and the Git gutter module exports.
+
+## [0.26.10] — 2026-11-27
+
+### Added
+
+- `renderer/git.js` owns workspace status, tree badges, change rows, diffs,
+  hunk staging, history/blame dialogs, branch flows, commit and bulk actions,
+  and explicit fetch. Boot-entry callbacks are supplied through the validated
+  `window.PeaBoxRenderer.host` bridge.
+
+### Changed
+
+- `renderer.js` now consumes the Git module instead of defining those flows
+  locally, leaving only UI wiring and the shared host bridge in the boot entry.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  boot load order, required host callbacks and Git module exports.
+
+## [0.26.9] — 2026-11-27
+
+### Added
+
+- `renderer/search.js` owns workspace search, replace preview and highlighted
+  result rendering. Boot-entry callbacks are supplied through a validated
+  `window.PeaBoxRenderer.host` bridge.
+
+### Changed
+
+- `renderer.js` now consumes the search module instead of defining it locally.
+- Static validation enforces the DOM → context → modal → paths → search → boot
+  load order and the required host callbacks.
+
+## [0.26.8] — 2026-11-27
+
+### Added
+
+- `renderer/modal.js` owns `showModal`, `modalChoice` and `modalInput`, which
+  are shared by explorer, settings, search, Git and debug flows.
+
+### Changed
+
+- `renderer.js` now consumes the shared modal helpers instead of redefining them.
+- Static validation enforces the DOM → context → modal → paths → boot load order.
+
+## [0.26.7] — 2026-11-27
+
+### Added
+
+- `renderer/paths.js` exposes `relativeFrom`, `relativeToRoot` and `samePath`
+  for reuse by explorer, search and editor modules.
+
+### Changed
+
+- `renderer.js` now consumes the shared path helpers instead of redefining them.
+- Static validation enforces the DOM → context → paths → boot load order.
+
+## [0.26.6] — 2026-11-27
+
+### Added
+
+- `renderer/context.js` owns the renderer's shared mutable session state and
+  exposes `S`, `settings`, `currentEntry`, `nameOf` and `notify` through
+  `window.PeaBoxRenderer.context`.
+
+### Changed
+
+- `renderer.js` consumes the shared context instead of declaring it locally,
+  so future domain modules can share the same state contract.
+- Static validation now enforces the DOM → context → boot load order.
+
+## [0.26.5] — 2026-11-27
+
+### Added
+
+- `renderer/dom.js` owns the shared DOM helpers (`$`, `$$`, `el`, `icon`,
+  `badgeFor`, `setHidden`, `toast`) under `window.PeaBoxRenderer.dom`.
+- Static validation now scans every renderer module and enforces that the DOM
+  helper script loads before the renderer boot entry.
+
+### Changed
+
+- `renderer.js` is now the last-loaded boot entry that consumes the shared DOM
+  module, preparing the way for domain-specific renderer modules.
+
+### Fixed
+
+- The end-to-end replace flow now waits for query-specific search results before
+  requesting a dry-run preview, removing a race with stale results.
+
+## [0.26.4] — 2026-11-27
+
+### Added
+
+- End-to-end coverage for LSP symbol rename through the real F2 keybinding,
+  modal and Monaco edit application, using a main-process language-server stub.
+- End-to-end coverage for breakpoints, including Monaco glyph decorations and
+  the DAP `setBreakpoints` request through a debug-adapter stub.
+
+### Fixed
+
+- The primary editor now enables Monaco's glyph margin, so breakpoint
+  decorations are visible in the gutter instead of only being stored internally.
+
+## [0.26.3] — 2026-11-27
+
+### Added
+
+- Optional per-user Windows NSIS installer via `npm run build:win-installer`,
+  using the same Authenticode certificate as the portable build.
+- GitHub Actions CI matrix for Windows, macOS and Linux tests/builds, with
+  signing readiness checks and artifact uploads.
+- Honest zero-setup comparison page and reproducible GIF/MP4 demo capture.
+
+### Changed
+
+- Documentation and validation now cover the installer, CI matrix and marketing
+  artifacts. Older `dist/` release artifacts were pruned to the current build.
+
+## [0.26.2] — 2026-11-27
+
+### Added
+
+- End-to-end coverage for staging and committing a real Git repository through
+  the Source Control view, including clean working-tree verification.
+
+## [0.26.1] — 2026-11-27
+
+### Changed
+
+- Settings-sync IPC now lives in `main/settings-sync.js` behind the same six
+  renderer channels. Native dialogs, repository authorization and atomic writes
+  are unchanged.
+- Static validation counts IPC handlers across all main-process modules and
+  checks that electron-builder packages the new module.
+
+### Added
+
+- Unit coverage for the settings-sync module channel surface and unauthorized
+  repository guard.
+
+## [0.26.0] — 2026-11-27
+
+### Added
+
+- Skip link to the editor, live regions for search/status, palette
+  `aria-activedescendant`, and reduced-motion support.
+- E2E coverage for replace-in-files previews and round-trip reversals.
+
+## [0.25.6] — 2026-11-27
+
+### Added
+
+- Named theme registry with friendly labels, descriptions and colour previews.
+- Theme picker previews live, restores the current theme on Cancel, and persists
+  the applied theme for the interface, editor and terminal.
+- Settings now expose the named colour theme directly, including Solarized Dark
+  and High Contrast. Legacy light settings migrate to `peabox-light`.
+
+## [0.25.5] — 2026-11-27
+
+### Added
+
+- Multi-root workspaces are persisted and restored from `state.json`.
+- Non-primary roots can be removed from the explorer without closing the workspace.
+- Quick open indexes every root, labelling matches with the root name when more
+  than one folder is open. Search already covered all roots.
+
+## [0.25.4] — 2026-11-27
+
+### Added
+
+- Quick workspace switching with `Ctrl+Alt+P` or `%` in the quick-open palette.
+  Recent folders are fuzzy-matched and can be opened without leaving the keyboard.
+- `Workspaces: Switch Recent Workspace…` command and editable default keybinding.
+
+## [0.25.3] — 2026-11-27
+
+### Added
+
+- Git-backed settings sync. A repository is chosen through a native dialog and
+  stored in a main-process-owned file; the renderer cannot authorize a path.
+- Push writes the portable settings bundle with an atomic write, stages and
+  commits only that file, then pushes to the configured remote when one exists.
+- Pull fetches the remote branch and reads the settings file directly from Git,
+  without checking out or modifying unrelated working-tree files.
+- Settings show repository, branch, remote, file name and last-sync time. Git
+  sync files exclude provider API keys just like local JSON exports.
+- Validator contract and unit coverage for sanitized sync configuration.
+
+## [0.25.2] — 2026-11-26
+
+### Added
+
+- Cross-platform release signing scaffold. Windows Authenticode uses SHA-256
+  via `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD`; macOS uses hardened runtime plus
+  notarization via Apple API key, app-specific password or keychain profile;
+  Linux artifacts receive detached GPG signatures via `PB_LINUX_SIGNING_KEY`.
+- `npm run signing:check` reports which platforms are ready without printing
+  secret values. `npm run build:win`, `build:mac` and `build:linux` scripts are
+  available for each target.
+- `SIGNING.md` documents credential setup, build commands and verification.
+- Validator checks cover all three platform configs, SHA-256 Windows signing,
+  macOS notarization, the Linux signing hook and bundled signing docs.
+- Unit coverage for signing readiness detection and redaction of secret values.
+
+## [0.25.1] — 2026-11-26
+
+### Added
+
+- Settings profiles: Default, Work, Personal and Education are seeded on first
+  run, and custom profiles can be created, renamed or deleted from Settings.
+- Switching profiles saves the current values to the previous profile and
+  applies the target profile immediately, including theme and layout.
+- Local settings sync exports and imports a portable JSON file chosen in a
+  native dialog. Provider API keys are excluded from exported files.
+- `settings:exportFile` and `settings:importFile` keep file paths in the main
+  process and validate imported JSON before it touches saved state.
+- Unit and E2E coverage for profile sanitisation, bundle round-tripping and
+  active-profile persistence.
+
+## [0.25.0] — 2026-11-26
+
+### Added
+
+- Keyboard Shortcuts is now an editor. Workbench chords are listed by command,
+  can be changed inline, unassigned, or reset, and are stored in the local state.
+- Conflict detection flags duplicate chords before saving; conflicting changes
+  cannot be committed.
+- JSON export copies the effective keybindings to the clipboard, and JSON import
+  accepts the same format with validation for unknown ids and conflicts.
+- A shared keybinding registry drives the global keyboard handler, so saved
+  overrides actually change which command a chord runs.
+- Unit and E2E coverage for chord normalisation, overrides, conflicts, JSON
+  round-tripping, sanitisation, and the editor UI.
+
+## [0.24.2] — 2026-11-26
+
+### Added
+
+- Formatter-on-save profiles. Settings now expose **Format with language profile**
+  and a comma-separated list of allowed profile ids. Prettier, Ruff, gofmt,
+  rustfmt, clang-format and the other bundled profile formatters can run before a
+  save when their tool is on PATH.
+- `format:text` IPC formats the current editor buffer in a temporary file beside
+  the target, returns the result, and removes the temporary file. Formatter
+  commands and arguments come only from the bundled registry; the renderer cannot
+  supply an arbitrary command.
+
+### Fixed
+
+- Profile formatting no longer reads the on-disk copy over unsaved edits. The
+  current Monaco buffer is formatted and written back through the normal save
+  path, preserving the editor undo stack.
+
+## [0.24.1] — 2026-11-26
+
+### Added
+
+- Language Profiles now cover the full v0.24 set: JavaScript/TypeScript, Python,
+  Go, Rust, C/C++, C#, Java, PHP, Ruby, SQL and Shell/YAML.
+- Profile rows expose a **Check** action that runs `<runtime> --version` through
+  the existing runtime bridge, plus an **Install…** action that places the
+  suggested install command in a terminal for review before it is run. Nothing
+  is installed automatically.
+
+### Changed
+
+- Profile rows carry a `data-profile` attribute so the E2E suite can verify the
+  complete profile set.
+
+## [0.24.0] — 2026-11-26
+
+### Added
+
+- Language Profiles: a new command palette action scans workspace files and shows
+  detected profiles for JavaScript/TypeScript, Python, Go, Rust, C/C++, C# and
+  Shell/YAML. Built-in Monaco services are marked as such; other profiles expose
+  a one-click LSP start with an install hint when the server is missing.
+- LSP startup now performs the standard `initialize` / `initialized` handshake and
+  publishes server capabilities. Monaco providers are only wired for methods the
+  server actually advertises.
+- Unit and E2E coverage for profile detection, profile mapping and the profile
+  panel.
+
+### Fixed
+
+- `lsp:start` previously returned success after only checking that a process was
+  alive. Servers that failed to speak LSP now report an error instead of silently
+  producing no completions.
+- `lsp:list` now includes capabilities, and `lsp:stop` reliably terminates the
+  spawned process.
+
 ## [0.23.1] — 2026-11-26
 
 ### Added
@@ -68,6 +421,31 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.26.14]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.14
+[0.26.13]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.13
+[0.26.12]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.12
+[0.26.11]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.11
+[0.26.10]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.10
+[0.26.9]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.9
+[0.26.8]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.8
+[0.26.7]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.7
+[0.26.6]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.6
+[0.26.5]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.5
+[0.26.4]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.4
+[0.26.3]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.3
+[0.26.2]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.2
+[0.26.1]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.1
+[0.26.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.0
+[0.25.6]: https://github.com/peabox/peabox-ide/releases/tag/v0.25.6
+[0.25.5]: https://github.com/peabox/peabox-ide/releases/tag/v0.25.5
+[0.25.4]: https://github.com/peabox/peabox-ide/releases/tag/v0.25.4
+[0.25.3]: https://github.com/peabox/peabox-ide/releases/tag/v0.25.3
+[0.25.2]: https://github.com/peabox/peabox-ide/releases/tag/v0.25.2
+[0.25.1]: https://github.com/peabox/peabox-ide/releases/tag/v0.25.1
+[0.25.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.25.0
+[0.24.2]: https://github.com/peabox/peabox-ide/releases/tag/v0.24.2
+[0.24.1]: https://github.com/peabox/peabox-ide/releases/tag/v0.24.1
+[0.24.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.24.0
 [0.23.1]: https://github.com/peabox/peabox-ide/releases/tag/v0.23.1
 [0.23.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.23.0
 [0.22.24]: https://github.com/peabox/peabox-ide/releases/tag/v0.22.24

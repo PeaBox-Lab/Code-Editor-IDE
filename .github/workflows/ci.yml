@@ -1,59 +1,78 @@
-# PeaBox IDE CI
-# Runs on every push and pull request: validates, tests, and packages artifacts.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
-    name: Validate & Unit Test
-    runs-on: windows-latest
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    env:
+      PEABOX_TEST: '1'
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Validate
-        run: npm run validate
-
-      - name: Unit tests
-        run: npm run test:unit
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - name: E2E (Linux virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:e2e
+      - name: E2E (Windows/macOS)
+        if: runner.os != 'Linux'
+        run: npm run test:e2e
 
   build:
-    name: Build (Windows)
+    name: Build (${{ matrix.os }})
     needs: test
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: build:win
+          - os: macos-latest
+            script: build:mac-unsigned
+          - os: ubuntu-latest
+            script: build:linux
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build portable & zip
-        run: npm run build
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+      - run: npm ci
+      - name: Signing readiness
+        run: npm run signing:check
+      - name: Build artifacts
+        run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v4
         with:
-          name: peabox-ide-dist
+          name: peabox-${{ runner.os }}
           path: |
             dist/*.exe
             dist/*.zip
+            dist/*.dmg
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.asc
           if-no-files-found: warn
+          retention-days: 14

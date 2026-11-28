@@ -2,7 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const PB = require('../shared');
+const settingsSyncModule = require('../main/settings-sync');
+const signing = require('../tools/signing-check.js');
 
 test('escapeHtml neutralises markup', () => {
   assert.equal(PB.escapeHtml('<b>"x" & \'y\'</b>'), '&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;');
@@ -149,6 +152,9 @@ test('defaultState matches the persisted schema', () => {
   const state = PB.defaultState();
   assert.equal(state.version, 2);
   assert.ok(Array.isArray(state.recent));
+  assert.ok(Array.isArray(state.roots));
+  const withRoots = PB.sanitizeState({ roots: ['D:\\project', 42, 'E:\\other'], recent: [] });
+  assert.deepEqual(withRoots.roots, ['D:\\project', 'E:\\other']);
   assert.ok(state.settings && typeof state.settings === 'object');
   assert.equal(state.settings.theme, 'dark');
 });
@@ -668,5 +674,342 @@ test('sshCommand quotes hosts and validates ports', () => {
   assert.strictEqual(PB.sshCommand('my host', '2222'), 'ssh -p 2222 "my host"');
   assert.strictEqual(PB.sshCommand('host', '22; rm -rf /'), 'ssh host');
   assert.strictEqual(PB.sshCommand('', '22'), '');
+});
+
+test('detectLanguageProfiles ranks detected profiles first', () => {
+  const profiles = PB.detectLanguageProfiles([
+    { rel: 'README.md' },
+    { rel: 'package.json' },
+    { rel: 'src\\app.ts' }
+  ]);
+  assert.strictEqual(profiles[0].id, 'javascript');
+  assert.strictEqual(profiles[0].detected, true);
+  assert.strictEqual(profiles[0].builtin, true);
+  assert.ok(profiles[0].matched.includes('package.json'));
+  assert.ok(profiles[0].matched.includes('src\\app.ts'));
+  assert.strictEqual(profiles.find((p) => p.id === 'python').detected, false);
+});
+
+test('detectLanguageProfiles recognises manifest markers and suffixes', () => {
+  const go = PB.detectLanguageProfiles(['go.mod', 'main.go'])[0];
+  assert.strictEqual(go.id, 'go');
+  const csharp = PB.detectLanguageProfiles(['src/App.csproj', 'src/Program.cs'])[0];
+  assert.strictEqual(csharp.id, 'csharp');
+  const rust = PB.detectLanguageProfiles(['Cargo.toml', 'src/main.rs'])[0];
+  assert.strictEqual(rust.id, 'rust');
+});
+
+test('profileForLanguage maps Monaco ids and file paths', () => {
+  assert.strictEqual(PB.profileForLanguage('typescript').id, 'javascript');
+  assert.strictEqual(PB.profileForLanguage('py').id, 'python');
+  assert.strictEqual(PB.profileForLanguage('Cargo.toml').id, 'rust');
+  assert.strictEqual(PB.profileForLanguage('plaintext'), null);
+});
+
+test('languageProfiles returns copies that cannot mutate the registry', () => {
+  const first = PB.languageProfiles()[0];
+  first.label = 'Changed';
+  first.lsp.args.push('--broken');
+  first.runtime = 'hacked';
+  const second = PB.languageProfiles().find((p) => p.id === first.id);
+  assert.notStrictEqual(second.label, 'Changed');
+  assert.ok(!second.lsp.args.includes('--broken'));
+  assert.notStrictEqual(second.runtime, 'hacked');
+});
+
+test('language profiles cover the full v0.24 language set', () => {
+  const ids = PB.languageProfiles().map((p) => p.id);
+  for (const id of ['javascript', 'python', 'go', 'rust', 'cpp', 'csharp', 'java', 'php', 'ruby', 'sql', 'shell']) {
+    assert.ok(ids.includes(id), 'missing profile: ' + id);
+  }
+  assert.strictEqual(PB.detectLanguageProfiles(['pom.xml', 'src/Main.java'])[0].id, 'java');
+  assert.strictEqual(PB.detectLanguageProfiles(['composer.json', 'index.php'])[0].id, 'php');
+  assert.strictEqual(PB.detectLanguageProfiles(['Gemfile', 'app.rb'])[0].id, 'ruby');
+  assert.strictEqual(PB.detectLanguageProfiles(['schema.sql'])[0].id, 'sql');
+});
+
+test('profiles expose a runnable runtime for version checks', () => {
+  const byId = Object.fromEntries(PB.languageProfiles().map((p) => [p.id, p]));
+  assert.strictEqual(byId.javascript.runtime, 'npm');
+  assert.strictEqual(byId.python.runtime, 'python');
+  assert.strictEqual(byId.go.runtime, 'go');
+  assert.strictEqual(byId.rust.runtime, 'rustup');
+  assert.strictEqual(byId.csharp.runtime, 'dotnet');
+  assert.strictEqual(byId.php.runtime, 'composer');
+  assert.strictEqual(byId.ruby.runtime, 'gem');
+  assert.strictEqual(byId.java.runtime, 'java');
+  assert.strictEqual(PB.profileForLanguage('Main.java').runtime, 'java');
+});
+
+test('format-on-save profile settings are persisted safely', () => {
+  const defaults = PB.defaultState().settings;
+  assert.strictEqual(defaults.profileFormatOnSave, false);
+  assert.ok(defaults.profileFormatOnSaveIds.includes('javascript'));
+
+  const state = PB.sanitizeState({
+    settings: { profileFormatOnSave: true, profileFormatOnSaveIds: 'javascript, go' }
+  });
+  assert.strictEqual(state.settings.profileFormatOnSave, true);
+  assert.strictEqual(state.settings.profileFormatOnSaveIds, 'javascript, go');
+});
+
+test('profiles without a safe in-place formatter have none', () => {
+  const byId = Object.fromEntries(PB.languageProfiles().map((p) => [p.id, p]));
+  assert.strictEqual(byId.sql.formatter, null);
+  assert.strictEqual(byId.csharp.formatter, null);
+  assert.strictEqual(byId.javascript.formatter.command, 'npx');
+  assert.ok(byId.javascript.formatter.args.includes('--write'));
+  assert.strictEqual(byId.rust.formatter.command, 'rustfmt');
+});
+
+test('keybinding chords are canonicalised from strings and keyboard events', () => {
+  assert.strictEqual(PB.normalizeKeyBinding('cmd+shift+p'), 'Ctrl+Shift+P');
+  assert.strictEqual(PB.normalizeKeyBinding('CTRL + alt + O'), 'Ctrl+Alt+O');
+  assert.strictEqual(PB.normalizeKeyBinding('arrowleft+alt'), 'Alt+←');
+  assert.strictEqual(PB.normalizeKeyBinding('none'), '');
+  assert.strictEqual(PB.keyFromEvent({ key: 'p', ctrlKey: true, shiftKey: true }), 'Ctrl+Shift+P');
+  assert.strictEqual(PB.keyFromEvent({ key: 'ArrowLeft', altKey: true }), 'Alt+←');
+  assert.strictEqual(PB.findKeyBinding(PB.defaultKeyBindings(), 'Ctrl+Alt+P').id, 'workbench.switchWorkspace');
+});
+
+test('keybinding overrides replace defaults and unassign with an empty chord', () => {
+  const bindings = PB.effectiveKeybindings({ 'file.save': 'ctrl+alt+y', 'file.close': '' });
+  assert.strictEqual(PB.findKeyBinding(bindings, 'Ctrl+Alt+Y').id, 'file.save');
+  assert.strictEqual(PB.findKeyBinding(bindings, 'Ctrl+S'), null);
+  assert.strictEqual(PB.findKeyBinding(bindings, 'Ctrl+W'), null);
+  assert.strictEqual(PB.findKeyBinding(PB.defaultKeyBindings(), 'Ctrl+Shift+=').id, 'view.zoomIn');
+});
+
+test('keybinding conflicts detect duplicate chords', () => {
+  const conflicts = PB.keybindingConflicts(PB.effectiveKeybindings({ 'palette.files': 'Ctrl+Shift+P' }));
+  assert.strictEqual(conflicts.length, 1);
+  assert.strictEqual(conflicts[0].key, 'Ctrl+Shift+P');
+  assert.ok(conflicts[0].ids.includes('palette.files'));
+  assert.ok(conflicts[0].ids.includes('palette.commands'));
+});
+
+test('keybinding JSON round-trips and rejects unknown or conflicting ids', () => {
+  const json = PB.exportKeybindings(PB.effectiveKeybindings({ 'file.save': 'Ctrl+Alt+Y' }));
+  const parsed = PB.parseKeybindingsJson(json);
+  assert.strictEqual(parsed.ok, true);
+  assert.strictEqual(parsed.overrides['file.save'], 'Ctrl+Alt+Y');
+  assert.strictEqual(PB.findKeyBinding(parsed.bindings, 'Ctrl+Alt+Y').id, 'file.save');
+
+  assert.strictEqual(PB.parseKeybindingsJson('{ bad json').ok, false);
+  assert.match(PB.parseKeybindingsJson('{"not.a.command":"Ctrl+K"}').error, /Unknown command id/);
+  const conflict = PB.parseKeybindingsJson('{"bindings":[{"id":"file.save","key":"Ctrl+Shift+P"}]}');
+  assert.strictEqual(conflict.ok, false);
+  assert.match(conflict.error, /Conflicting chord/);
+});
+
+test('persisted keybinding overrides are sanitised to known commands', () => {
+  assert.deepEqual(PB.defaultState().settings.keybindings, {});
+  const state = PB.sanitizeState({
+    settings: {
+      keybindings: {
+        'file.save': 'CMD+ALT+Y',
+        'not.a.command': 'Ctrl+Z',
+        'palette.files': 'Ctrl+Shift+P'
+      }
+    }
+  });
+  assert.strictEqual(state.settings.keybindings['file.save'], 'Ctrl+Alt+Y');
+  assert.strictEqual(state.settings.keybindings['palette.files'], 'Ctrl+Shift+P');
+  assert.ok(!Object.prototype.hasOwnProperty.call(state.settings.keybindings, 'not.a.command'));
+});
+
+test('settings start with safe built-in profiles', () => {
+  const settings = PB.defaultSettings();
+  assert.strictEqual(settings.activeProfileId, 'default');
+  assert.deepEqual(Object.keys(settings.profiles).sort(), ['default', 'education', 'personal', 'work']);
+  assert.strictEqual(settings.profiles.work.theme, 'dark');
+  assert.ok(!Object.prototype.hasOwnProperty.call(settings.profiles.work, 'profiles'));
+  assert.strictEqual(PB.settingsProfileLabel('my-team'), 'My Team');
+  assert.strictEqual(PB.isBuiltinSettingsProfile('work'), true);
+  assert.strictEqual(PB.isBuiltinSettingsProfile('my-team'), false);
+});
+
+test('settings profiles are sanitised without recursive snapshots', () => {
+  const state = PB.sanitizeState({
+    settings: {
+      theme: 'light',
+      activeProfileId: 'work',
+      profiles: {
+        work: { theme: 'dark', fontSize: 16 },
+        'bad id!': { fontSize: 18 },
+        personal: { keybindings: { 'file.save': 'Ctrl+Alt+Y' } }
+      }
+    }
+  });
+  assert.strictEqual(state.settings.theme, 'light');
+  assert.strictEqual(state.settings.activeProfileId, 'work');
+  assert.strictEqual(state.settings.profiles.work.fontSize, 16);
+  assert.strictEqual(state.settings.profiles['bad-id'].fontSize, 18);
+  assert.strictEqual(state.settings.profiles.personal.keybindings['file.save'], 'Ctrl+Alt+Y');
+  assert.strictEqual(state.settings.profiles.default.fontSize, 14);
+  assert.ok(!Object.prototype.hasOwnProperty.call(state.settings.profiles.work, 'profiles'));
+});
+
+test('profile snapshots contain settings values only', () => {
+  const settings = PB.defaultSettings();
+  settings.fontSize = 20;
+  const snapshot = PB.snapshotSettings(settings);
+  assert.strictEqual(snapshot.fontSize, 20);
+  assert.ok(!Object.prototype.hasOwnProperty.call(snapshot, 'profiles'));
+  assert.ok(!Object.prototype.hasOwnProperty.call(snapshot, 'activeProfileId'));
+
+  settings.profiles.default = snapshot;
+  const state = PB.sanitizeState({ settings });
+  assert.strictEqual(state.settings.profiles.default.fontSize, 20);
+  assert.ok(!Object.prototype.hasOwnProperty.call(state.settings.profiles.default, 'profiles'));
+});
+
+test('theme registry exposes named themes without leaking mutable data', () => {
+  const list = PB.themes();
+  assert.deepEqual(list.map((t) => t.id), [
+    'peabox-dark', 'peabox-light', 'peabox-solarized-dark', 'peabox-high-contrast'
+  ]);
+  assert.strictEqual(PB.themeById('peabox-high-contrast').label, 'High Contrast');
+  assert.strictEqual(PB.sanitizeThemeId('../../etc/passwd'), '');
+  list[0].label = 'Mutated';
+  list[0].swatches.push('#ffffff');
+  assert.equal(PB.themeById('peabox-dark').label, 'PeaBox Dark');
+  assert.equal(PB.themeById('peabox-dark').swatches.length, 3);
+});
+
+test('theme settings are sanitized and migrate legacy light settings', () => {
+  assert.equal(PB.defaultSettings().monacoTheme, 'peabox-dark');
+  const custom = PB.sanitizeSettings({ theme: 'dark', monacoTheme: 'peabox-solarized-dark' });
+  assert.equal(custom.monacoTheme, 'peabox-solarized-dark');
+  const hostile = PB.sanitizeSettings({ theme: 'dark', monacoTheme: 'file:///etc/passwd' });
+  assert.equal(hostile.monacoTheme, 'peabox-dark');
+  const legacy = PB.sanitizeSettings({ theme: 'light' });
+  assert.equal(legacy.monacoTheme, 'peabox-light');
+});
+
+test('settings bundles round-trip without exporting provider keys', () => {
+  const state = PB.defaultState();
+  state.settings.fontSize = 18;
+  state.settings.monacoTheme = 'peabox-solarized-dark';
+  state.settings.profiles.personal.fontSize = 20;
+  state.settings.ai.keys.openai = 'super-secret';
+  const json = PB.exportSettingsBundle(state);
+  assert.ok(!json.includes('super-secret'));
+
+  const parsed = PB.parseSettingsBundle(json);
+  assert.strictEqual(parsed.ok, true);
+  assert.strictEqual(parsed.settings.fontSize, 18);
+  assert.strictEqual(parsed.settings.monacoTheme, 'peabox-solarized-dark');
+  assert.strictEqual(parsed.settings.activeProfileId, 'default');
+  assert.strictEqual(parsed.settings.profiles.personal.fontSize, 20);
+  assert.deepEqual(parsed.settings.ai.keys, {});
+  assert.strictEqual(PB.parseSettingsBundle('{ bad json').ok, false);
+  assert.match(PB.parseSettingsBundle('{"app":"Other","settings":{}}').error, /not a PeaBox settings file/);
+});
+
+test('settings sync configuration is sanitized and excluded from portable bundles', () => {
+  const base = PB.defaultSettingsSync();
+  assert.deepEqual(base, { enabled: false, repo: '', file: 'peabox-settings.json', branch: '', lastSyncAt: null });
+
+  const clean = PB.sanitizeSettingsSync({
+    enabled: true,
+    repo: 'D:\\sync-repo',
+    file: 'custom.json',
+    branch: 'feature/settings-sync',
+    lastSyncAt: '2026-11-27T00:00:00.000Z'
+  });
+  assert.deepEqual(clean, {
+    enabled: true,
+    repo: 'D:\\sync-repo',
+    file: 'custom.json',
+    branch: 'feature/settings-sync',
+    lastSyncAt: '2026-11-27T00:00:00.000Z'
+  });
+
+  const hostile = PB.sanitizeSettingsSync({
+    enabled: true,
+    file: '../secrets.json',
+    branch: 'bad branch',
+    lastSyncAt: 'not-a-date'
+  });
+  assert.equal(hostile.enabled, false);
+  assert.equal(hostile.file, 'peabox-settings.json');
+  assert.equal(hostile.branch, '');
+  assert.equal(hostile.lastSyncAt, null);
+
+  const state = PB.defaultState();
+  state.settings.sync = clean;
+  state.settings.profiles.work.fontSize = 19;
+  const bundle = PB.exportSettingsBundle(state);
+  assert.ok(!bundle.includes('D:\\\\sync-repo'));
+  assert.ok(!bundle.includes('"sync"'));
+  assert.ok(bundle.includes('"fontSize": 19'));
+
+  const restored = PB.parseSettingsBundle(bundle);
+  assert.equal(restored.ok, true);
+  assert.deepEqual(restored.settings.sync, base);
+  assert.equal(restored.settings.profiles.work.fontSize, 19);
+});
+
+test('signing status reports readiness without exposing credential values', () => {
+  assert.deepEqual(signing.signingStatus({}), { windows: false, mac: false, linux: false });
+  const ready = signing.signingStatus({
+    WIN_CSC_LINK: 'pfx-secret',
+    WIN_CSC_KEY_PASSWORD: 'password-secret',
+    CSC_LINK: 'p12-secret',
+    CSC_KEY_PASSWORD: 'password-secret',
+    APPLE_API_KEY: 'api-key-secret',
+    APPLE_API_KEY_ID: 'key-id',
+    APPLE_API_ISSUER: 'issuer-id',
+    PB_LINUX_SIGNING_KEY: 'GPG-FINGERPRINT'
+  });
+  assert.deepEqual(ready, { windows: true, mac: true, linux: true });
+  const text = signing.formatStatus(ready);
+  assert.ok(text.includes('Windows Authenticode: ready'));
+  assert.ok(text.includes('macOS notarization:   ready'));
+  assert.ok(text.includes('Linux GPG signatures: ready'));
+  assert.ok(!text.includes('pfx-secret'));
+  assert.ok(!text.includes('p12-secret'));
+  assert.ok(!text.includes('password-secret'));
+  assert.ok(!text.includes('GPG-FINGERPRINT'));
+});
+
+test('settings sync IPC module keeps the six-channel contract and repo authorization', async () => {
+  const handlers = new Map();
+  const dialog = {
+    showOpenDialog: async () => ({ canceled: false, filePaths: ['C:\\sync-repo'] }),
+    showSaveDialog: async () => ({ canceled: true })
+  };
+  const registered = settingsSyncModule.registerSettingsSyncIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    dialog,
+    app: {},
+    fs: { readFileSync: () => { throw new Error('missing'); }, mkdirSync: () => {} },
+    path,
+    PB,
+    writeFileAtomic: { sync: () => {} },
+    getWindow: () => null,
+    userDir: () => 'C:\\peabox-data',
+    normKey: (p) => String(p).toLowerCase(),
+    real: (p) => p,
+    isDir: () => true,
+    isFile: () => true,
+    isInside: () => true,
+    addAllowed: () => {},
+    git: async () => ({ ok: false, text: 'not a repository' }),
+    readState: () => PB.defaultState()
+  });
+
+  assert.deepEqual([...handlers.keys()], [...settingsSyncModule.SETTINGS_CHANNELS]);
+  assert.deepEqual(registered.channels, [...settingsSyncModule.SETTINGS_CHANNELS]);
+  await assert.rejects(handlers.get('settings:gitChooseRepo')(), /not a Git repository/);
+  await assert.rejects(
+    handlers.get('settings:gitStatus')({}, { repo: '', file: 'settings.json' }),
+    /Choose a Git repository/
+  );
+  await assert.rejects(
+    handlers.get('settings:gitStatus')({}, { repo: 'C:\\sync-repo', file: 'settings.json' }),
+    /no longer authorized/
+  );
 });
 

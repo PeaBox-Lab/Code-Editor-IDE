@@ -34,6 +34,15 @@ contextBridge.exposeInMainWorld('api', {
     createFolder: (payload) => invoke('workspace:createFolder', payload)
   },
 
+  settings: {
+    exportFile: () => invoke('settings:exportFile'),
+    importFile: () => invoke('settings:importFile'),
+    gitChooseRepo: () => invoke('settings:gitChooseRepo'),
+    gitStatus: (payload) => invoke('settings:gitStatus', payload),
+    gitPush: (payload) => invoke('settings:gitPush', payload),
+    gitPull: (payload) => invoke('settings:gitPull', payload)
+  },
+
   file: {
     read: (path) => invoke('file:read', path),
     readBinary: (path) => invoke('file:readBinary', path),
@@ -88,6 +97,10 @@ contextBridge.exposeInMainWorld('api', {
     input: (text) => invoke('run:input', text),
     check: (exe) => invoke('run:check', exe)
   },
+  format: {
+    text: (payload) => invoke('format:text', payload)
+  },
+
   problems: {
     check: (payload) => invoke('problems:check', payload)
   },

@@ -91,6 +91,459 @@
     return { label: e ? e.slice(0, 3).toUpperCase() : 'FILE', cls: 'ext-file' };
   }
 
+  /* Bundled language profiles. Each profile describes what PeaBox can provide
+     immediately (Monaco workers) and which LSP/formatter to offer when the
+     developer opts in. Nothing here installs or executes anything by itself. */
+  var LANGUAGE_PROFILES = [
+    {
+      id: 'javascript',
+      label: 'JavaScript / TypeScript',
+      languages: ['javascript', 'typescript'],
+      extensions: ['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs'],
+      markers: ['package.json', 'tsconfig.json', 'jsconfig.json'],
+      markerSuffixes: ['vite.config.js', 'vite.config.ts'],
+      builtin: true,
+      runtime: 'npm',
+      lsp: {
+        command: 'typescript-language-server',
+        args: ['--stdio'],
+        install: 'npm install --save-dev typescript-language-server typescript'
+      },
+      formatter: { command: 'npx', args: ['prettier', '--write'] }
+    },
+    {
+      id: 'python',
+      label: 'Python',
+      languages: ['python'],
+      extensions: ['py'],
+      markers: ['pyproject.toml', 'requirements.txt', 'setup.py', 'manage.py'],
+      markerSuffixes: [],
+      builtin: false,
+      runtime: 'python',
+      lsp: {
+        command: 'pyright-langserver',
+        args: ['--stdio'],
+        install: 'pip install pyright'
+      },
+      formatter: { command: 'ruff', args: ['format'] }
+    },
+    {
+      id: 'go',
+      label: 'Go',
+      languages: ['go'],
+      extensions: ['go'],
+      markers: ['go.mod', 'go.work'],
+      markerSuffixes: [],
+      builtin: false,
+      runtime: 'go',
+      lsp: {
+        command: 'gopls',
+        args: [],
+        install: 'go install golang.org/x/tools/gopls@latest'
+      },
+      formatter: { command: 'gofmt', args: ['-w'] }
+    },
+    {
+      id: 'rust',
+      label: 'Rust',
+      languages: ['rust'],
+      extensions: ['rs'],
+      markers: ['cargo.toml'],
+      markerSuffixes: [],
+      builtin: false,
+      runtime: 'rustup',
+      lsp: {
+        command: 'rust-analyzer',
+        args: [],
+        install: 'rustup component add rust-analyzer'
+      },
+      formatter: { command: 'rustfmt', args: [] }
+    },
+    {
+      id: 'cpp',
+      label: 'C / C++',
+      languages: ['c', 'cpp'],
+      extensions: ['c', 'cc', 'cpp', 'cxx', 'h', 'hh', 'hpp', 'hxx'],
+      markers: ['cmakelists.txt', 'makefile'],
+      markerSuffixes: [],
+      builtin: false,
+      runtime: 'clangd',
+      lsp: {
+        command: 'clangd',
+        args: [],
+        install: 'Install clangd from your package manager'
+      },
+      formatter: { command: 'clang-format', args: ['-i'] }
+    },
+    {
+      id: 'csharp',
+      label: 'C#',
+      languages: ['csharp'],
+      extensions: ['cs'],
+      markers: [],
+      markerSuffixes: ['.csproj', '.sln'],
+      builtin: false,
+      runtime: 'dotnet',
+      lsp: {
+        command: 'csharp-ls',
+        args: [],
+        install: 'dotnet tool install --global csharp-ls'
+      },
+      formatter: null
+    },
+    {
+      id: 'java',
+      label: 'Java',
+      languages: ['java'],
+      extensions: ['java'],
+      markers: ['pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'],
+      markerSuffixes: [],
+      builtin: false,
+      runtime: 'java',
+      lsp: {
+        command: 'jdtls',
+        args: [],
+        install: 'Install Eclipse JDT Language Server and add jdtls to PATH'
+      },
+      formatter: { command: 'google-java-format', args: ['--replace'] }
+    },
+    {
+      id: 'php',
+      label: 'PHP',
+      languages: ['php'],
+      extensions: ['php', 'phtml'],
+      markers: ['composer.json'],
+      markerSuffixes: [],
+      builtin: false,
+      runtime: 'composer',
+      lsp: {
+        command: 'intelephense',
+        args: ['--stdio'],
+        install: 'npm install --global intelephense'
+      },
+      formatter: { command: 'php-cs-fixer', args: ['fix'] }
+    },
+    {
+      id: 'ruby',
+      label: 'Ruby',
+      languages: ['ruby'],
+      extensions: ['rb', 'rake'],
+      markers: ['gemfile', '.ruby-version'],
+      markerSuffixes: ['.gemspec'],
+      builtin: false,
+      runtime: 'gem',
+      lsp: {
+        command: 'solargraph',
+        args: ['stdio'],
+        install: 'gem install solargraph'
+      },
+      formatter: { command: 'rubocop', args: ['-A'] }
+    },
+    {
+      id: 'sql',
+      label: 'SQL',
+      languages: ['sql'],
+      extensions: ['sql'],
+      markers: [],
+      markerSuffixes: [],
+      builtin: false,
+      runtime: 'npm',
+      lsp: {
+        command: 'sql-language-server',
+        args: ['up', '--debug'],
+        install: 'npm install --global sql-language-server'
+      },
+      formatter: null
+    },
+    {
+      id: 'shell',
+      label: 'Shell / YAML',
+      languages: ['shell', 'yaml'],
+      extensions: ['sh', 'bash', 'zsh', 'yaml', 'yml'],
+      markers: ['dockerfile', 'makefile'],
+      markerSuffixes: [],
+      builtin: false,
+      runtime: 'npm',
+      lsp: {
+        command: 'yaml-language-server',
+        args: ['--stdio'],
+        install: 'npm install --global yaml-language-server'
+      },
+      formatter: { command: 'shfmt', args: ['-w'] }
+    }
+  ];
+
+  function languageProfiles() {
+    return LANGUAGE_PROFILES.map(function (p) {
+      return {
+        id: p.id,
+        label: p.label,
+        languages: p.languages.slice(),
+        extensions: p.extensions.slice(),
+        markers: p.markers.slice(),
+        markerSuffixes: p.markerSuffixes.slice(),
+        builtin: !!p.builtin,
+        runtime: p.runtime || '',
+        lsp: p.lsp ? {
+          command: p.lsp.command,
+          args: p.lsp.args.slice(),
+          install: p.lsp.install || ''
+        } : null,
+        formatter: p.formatter ? {
+          command: p.formatter.command,
+          args: p.formatter.args.slice()
+        } : null
+      };
+    });
+  }
+
+  /** Profiles whose markers or extensions appear in a workspace file list. */
+  function detectLanguageProfiles(paths) {
+    var list = Array.isArray(paths) ? paths : [];
+    return languageProfiles().map(function (profile) {
+      var matched = [];
+      list.forEach(function (item) {
+        var rel = typeof item === 'string' ? item : ((item && (item.rel || item.path)) || '');
+        rel = str(rel);
+        if (!rel) return;
+        var base = basename(rel).toLowerCase();
+        var ext = extname(rel);
+        var marker = profile.markers.indexOf(base) >= 0 || profile.markerSuffixes.some(function (suffix) {
+          return base.length > suffix.length && base.slice(-suffix.length) === suffix;
+        });
+        if ((marker || profile.extensions.indexOf(ext) >= 0) && matched.indexOf(rel) < 0) matched.push(rel);
+      });
+      profile.detected = matched.length > 0;
+      profile.matched = matched.slice(0, 6);
+      return profile;
+    }).sort(function (a, b) {
+      if (a.detected !== b.detected) return a.detected ? -1 : 1;
+      if (a.builtin !== b.builtin) return a.builtin ? -1 : 1;
+      return a.label.localeCompare(b.label);
+    });
+  }
+
+  /** Profile for a Monaco language id or file path, or null when unknown. */
+  function profileForLanguage(language) {
+    var lang = str(language).toLowerCase();
+    var base = basename(lang);
+    var profiles = languageProfiles();
+    for (var i = 0; i < profiles.length; i++) {
+      if (profiles[i].id === lang || profiles[i].languages.indexOf(lang) >= 0) return profiles[i];
+    }
+    for (var m = 0; m < profiles.length; m++) {
+      var marker = profiles[m].markers.indexOf(base) >= 0 || profiles[m].markerSuffixes.some(function (suffix) {
+        return base.length > suffix.length && base.slice(-suffix.length) === suffix;
+      });
+      if (marker) return profiles[m];
+    }
+    var ext = extname(lang);
+    for (var j = 0; j < profiles.length; j++) {
+      if (profiles[j].extensions.indexOf(ext) >= 0) return profiles[j];
+    }
+    return null;
+  }
+
+  /* Editable workbench keybindings. Only chords handled by PeaBox itself are
+     listed; Monaco keeps its own editor commands. Empty keys mean unassigned. */
+  var KEY_TOKEN_ALIASES = {
+    'control': 'Ctrl', 'ctrl': 'Ctrl', 'cmd': 'Ctrl', 'command': 'Ctrl',
+    'meta': 'Ctrl', 'super': 'Ctrl', 'win': 'Ctrl',
+    'alt': 'Alt', 'option': 'Alt', 'shift': 'Shift',
+    'esc': 'Esc', 'escape': 'Esc', 'return': 'Enter', 'enter': 'Enter',
+    'space': 'Space', ' ': 'Space', 'tab': 'Tab', 'backspace': 'Backspace',
+    'delete': 'Delete', 'del': 'Delete',
+    'up': '↑', 'arrowup': '↑', 'down': '↓', 'arrowdown': '↓',
+    'left': '←', 'arrowleft': '←', 'right': '→', 'arrowright': '→',
+    '_': '-'
+  };
+
+  var DEFAULT_KEYBINDINGS = [
+    { id: 'palette.files', label: 'Quick Open Files', key: 'Ctrl+P' },
+    { id: 'palette.commands', label: 'Command Palette', key: 'Ctrl+Shift+P' },
+    { id: 'palette.symbols', label: 'Go to Symbol', key: 'Ctrl+Shift+O' },
+    { id: 'workspace.open', label: 'Open Folder', key: 'Ctrl+O' },
+    { id: 'workbench.switchWorkspace', label: 'Switch Recent Workspace', key: 'Ctrl+Alt+P' },
+    { id: 'file.open', label: 'Open File', key: 'Ctrl+Alt+O' },
+    { id: 'file.new', label: 'New File', key: 'Ctrl+N' },
+    { id: 'file.save', label: 'Save', key: 'Ctrl+S' },
+    { id: 'file.saveAll', label: 'Save All', key: 'Ctrl+Alt+S' },
+    { id: 'file.close', label: 'Close Editor', key: 'Ctrl+W' },
+    { id: 'workbench.reopenClosed', label: 'Reopen Closed Editor', key: 'Ctrl+Shift+T' },
+    { id: 'workbench.nextEditor', label: 'Next Editor', key: 'Ctrl+Tab' },
+    { id: 'workbench.prevEditor', label: 'Previous Editor', key: 'Ctrl+Shift+Tab' },
+    { id: 'workbench.navBack', label: 'Navigate Back', key: 'Alt+←' },
+    { id: 'workbench.navForward', label: 'Navigate Forward', key: 'Alt+→' },
+    { id: 'view.explorer', label: 'Show Explorer', key: 'Ctrl+Shift+E' },
+    { id: 'view.search', label: 'Show Search', key: 'Ctrl+Shift+F' },
+    { id: 'view.replace', label: 'Replace in Files', key: 'Ctrl+Shift+H' },
+    { id: 'view.git', label: 'Show Source Control', key: 'Ctrl+Shift+G' },
+    { id: 'view.outline', label: 'Show Outline', key: 'Ctrl+Shift+U' },
+    { id: 'view.stickyScroll', label: 'Toggle Sticky Scroll', key: 'Ctrl+Shift+S' },
+    { id: 'view.sidebar', label: 'Toggle Sidebar', key: 'Ctrl+B' },
+    { id: 'view.panel', label: 'Toggle Panel', key: 'Ctrl+J' },
+    { id: 'editor.split', label: 'Toggle Split Editor', key: 'Ctrl+\\' },
+    { id: 'terminal.toggle', label: 'Toggle Terminal', key: 'Ctrl+`' },
+    { id: 'app.settings', label: 'Open Settings', key: 'Ctrl+,' },
+    { id: 'view.zoomIn', label: 'Increase Editor Font Size', key: 'Ctrl+=' },
+    { id: 'view.zoomOut', label: 'Decrease Editor Font Size', key: 'Ctrl+-' },
+    { id: 'view.zoomReset', label: 'Reset Editor Font Size', key: 'Ctrl+0' },
+    { id: 'editor.find', label: 'Find in Editor', key: 'Ctrl+F' },
+    { id: 'editor.replace', label: 'Replace in Editor', key: 'Ctrl+H' },
+    { id: 'editor.gotoLine', label: 'Go to Line', key: 'Ctrl+G' },
+    { id: 'editor.multiCursorNext', label: 'Add Cursor at Next Match', key: 'Ctrl+D' },
+    { id: 'editor.multiCursorAll', label: 'Select All Occurrences', key: 'Ctrl+Shift+L' },
+    { id: 'editor.deleteLine', label: 'Delete Line', key: 'Ctrl+Shift+K' },
+    { id: 'editor.toggleComment', label: 'Toggle Line Comment', key: 'Ctrl+/' },
+    { id: 'editor.blockComment', label: 'Toggle Block Comment', key: 'Alt+Shift+A' },
+    { id: 'editor.formatDocument', label: 'Format Document', key: 'Alt+Shift+F' },
+    { id: 'editor.formatSelection', label: 'Format Selection', key: 'Ctrl+Alt+F' },
+    { id: 'editor.jumpToBracket', label: 'Jump to Matching Bracket', key: 'Ctrl+Shift+\\' },
+    { id: 'editor.insertLineBefore', label: 'Insert Line Above', key: 'Ctrl+Shift+Enter' },
+    { id: 'editor.insertLineAfter', label: 'Insert Line Below', key: 'Ctrl+Enter' },
+    { id: 'editor.copyLineUp', label: 'Copy Line Up', key: 'Alt+Shift+↑' },
+    { id: 'editor.copyLineDown', label: 'Copy Line Down', key: 'Alt+Shift+↓' },
+    { id: 'editor.moveLineUp', label: 'Move Line Up', key: 'Alt+↑' },
+    { id: 'editor.moveLineDown', label: 'Move Line Down', key: 'Alt+↓' },
+    { id: 'editor.goToDefinition', label: 'Go to Definition', key: 'F12' },
+    { id: 'editor.findReferences', label: 'Find References', key: 'Shift+F12' },
+    { id: 'editor.renameSymbol', label: 'Rename Symbol', key: 'F2' },
+    { id: 'run.startOrContinue', label: 'Run File / Continue Debugging', key: 'F5' },
+    { id: 'run.stop', label: 'Stop', key: 'Shift+F5' },
+    { id: 'debug.toggleBreakpoint', label: 'Toggle Breakpoint', key: 'F9' },
+    { id: 'debug.stepOver', label: 'Step Over', key: 'F10' },
+    { id: 'debug.stepIn', label: 'Step In', key: 'F11' },
+    { id: 'debug.stepOut', label: 'Step Out', key: 'Shift+F11' }
+  ];
+
+  function canonicalKeyToken(token) {
+    var value = str(token).trim();
+    if (!value) return '';
+    var lower = value.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(KEY_TOKEN_ALIASES, lower)) return KEY_TOKEN_ALIASES[lower];
+    if (/^[a-z]$/i.test(value)) return value.toUpperCase();
+    return value;
+  }
+
+  /** Canonicalises chords such as "cmd+shift+p" or "CTRL+Shift+P". */
+  function normalizeKeyBinding(raw) {
+    var text = str(raw).trim();
+    if (!text || /^(none|unassigned|disabled)$/i.test(text)) return '';
+    var parts = text.split('+').map(function (part) { return part.trim(); }).filter(Boolean);
+    var mods = { Ctrl: false, Alt: false, Shift: false };
+    var key = '';
+    parts.forEach(function (part) {
+      var token = canonicalKeyToken(part);
+      if (token === 'Ctrl' || token === 'Alt' || token === 'Shift') mods[token] = true;
+      else if (!key) key = token;
+    });
+    if (!key) return '';
+    return (mods.Ctrl ? 'Ctrl+' : '') + (mods.Alt ? 'Alt+' : '') + (mods.Shift ? 'Shift+' : '') + key;
+  }
+
+  function defaultKeyBindings() {
+    return DEFAULT_KEYBINDINGS.map(function (b) { return { id: b.id, label: b.label, key: b.key }; });
+  }
+
+  function effectiveKeybindings(overrides) {
+    var map = overrides && typeof overrides === 'object' && !Array.isArray(overrides) ? overrides : {};
+    return defaultKeyBindings().map(function (binding) {
+      if (Object.prototype.hasOwnProperty.call(map, binding.id)) {
+        binding.key = normalizeKeyBinding(map[binding.id]);
+      }
+      return binding;
+    });
+  }
+
+  function keyFromEvent(event) {
+    if (!event) return '';
+    var raw = event.key === ' ' ? 'Space' : event.key;
+    if (raw === '+') raw = '=';
+    if (raw === '_') raw = '-';
+    var key = canonicalKeyToken(raw);
+    if (!key || key === 'Ctrl' || key === 'Alt' || key === 'Shift') return '';
+    var parts = [];
+    if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
+    if (event.altKey) parts.push('Alt');
+    if (event.shiftKey) parts.push('Shift');
+    parts.push(key);
+    return parts.join('+');
+  }
+
+  function findKeyBinding(bindings, chord) {
+    var list = Array.isArray(bindings) ? bindings : [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].key && list[i].key === chord) return list[i];
+    }
+    // Keyboard layouts emit Shift+= for Ctrl+= on many machines.
+    var relaxed = str(chord).replace(/\+Shift\+([=-])$/, '+$1');
+    if (relaxed !== chord) {
+      for (var j = 0; j < list.length; j++) {
+        if (list[j].key && list[j].key === relaxed) return list[j];
+      }
+    }
+    return null;
+  }
+
+  function keybindingConflicts(bindings) {
+    var byKey = {};
+    (Array.isArray(bindings) ? bindings : []).forEach(function (binding) {
+      if (!binding || !binding.key) return;
+      if (!byKey[binding.key]) byKey[binding.key] = [];
+      byKey[binding.key].push(binding.id);
+    });
+    return Object.keys(byKey).filter(function (key) { return byKey[key].length > 1; })
+      .map(function (key) { return { key: key, ids: byKey[key].slice() }; });
+  }
+
+  function exportKeybindings(bindings) {
+    return JSON.stringify({
+      version: 1,
+      bindings: (Array.isArray(bindings) ? bindings : defaultKeyBindings()).map(function (b) {
+        return { id: b.id, key: b.key || '' };
+      })
+    }, null, 2) + '\n';
+  }
+
+  function parseKeybindingsJson(text) {
+    var data;
+    try { data = JSON.parse(str(text)); }
+    catch (err) { return { ok: false, error: 'Invalid JSON: ' + err.message }; }
+
+    var known = defaultKeyBindings().map(function (b) { return b.id; });
+    var raw = Array.isArray(data) ? data : (data && Array.isArray(data.bindings) ? data.bindings : data);
+    if (!raw || typeof raw !== 'object') return { ok: false, error: 'Expected a keybindings object or array.' };
+
+    var overrides = {};
+    var fail = '';
+    function add(id, key) {
+      id = str(id);
+      if (known.indexOf(id) < 0) { fail = fail || ('Unknown command id: ' + id); return; }
+      overrides[id] = key === null || key === undefined ? '' : str(key);
+    }
+
+    if (Array.isArray(raw)) {
+      raw.forEach(function (item) {
+        if (Array.isArray(item)) add(item[0], item[1]);
+        else if (item && typeof item === 'object') add(item.id, item.key);
+      });
+    } else {
+      Object.keys(raw).forEach(function (id) { add(id, raw[id]); });
+    }
+    if (fail) return { ok: false, error: fail };
+
+    var bindings = effectiveKeybindings(overrides);
+    var conflicts = keybindingConflicts(bindings);
+    if (conflicts.length) {
+      return {
+        ok: false,
+        error: 'Conflicting chord: ' + conflicts[0].key + ' (' + conflicts[0].ids.join(', ') + ')',
+        conflicts: conflicts
+      };
+    }
+    return { ok: true, overrides: overrides, bindings: bindings, conflicts: [] };
+  }
+
   function escapeHtml(value) {
     return str(value).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -1088,53 +1541,114 @@
     return new Date(t).toLocaleDateString();
   }
 
-  function defaultSettings() {
+  var SETTINGS_PROFILE_IDS = ['default', 'work', 'personal', 'education'];
+  var THEMES = [
+    {
+      id: 'peabox-dark', label: 'PeaBox Dark', uiTheme: 'dark',
+      description: 'Blue accents on a deep charcoal workspace.',
+      swatches: ['#0f1116', '#151922', '#4c8dff']
+    },
+    {
+      id: 'peabox-light', label: 'PeaBox Light', uiTheme: 'light',
+      description: 'Clean daylight colours for bright rooms.',
+      swatches: ['#fbfcfe', '#e9eef6', '#2563eb']
+    },
+    {
+      id: 'peabox-solarized-dark', label: 'Solarized Dark', uiTheme: 'dark',
+      description: 'Low-contrast teal palette for long sessions.',
+      swatches: ['#002b36', '#073642', '#2aa198']
+    },
+    {
+      id: 'peabox-high-contrast', label: 'High Contrast', uiTheme: 'dark',
+      description: 'Maximum separation for accessibility and projectors.',
+      swatches: ['#000000', '#ffff00', '#ffffff']
+    }
+  ];
+
+  function themes() {
+    return THEMES.map(function (t) {
+      var copy = Object.assign({}, t);
+      copy.swatches = t.swatches.slice();
+      return copy;
+    });
+  }
+
+  function themeById(id) {
+    var value = str(id);
+    for (var i = 0; i < THEMES.length; i++) {
+      if (THEMES[i].id === value) {
+        var copy = Object.assign({}, THEMES[i]);
+        copy.swatches = THEMES[i].swatches.slice();
+        return copy;
+      }
+    }
+    return null;
+  }
+
+  function sanitizeThemeId(raw) {
+    var value = str(raw);
+    return themeById(value) ? value : '';
+  }
+
+  var SETTINGS_PROFILE_LABELS = {
+    default: 'Default', work: 'Work', personal: 'Personal', education: 'Education'
+  };
+
+  /** Settings values for one profile. Never contains profiles or activeProfileId,
+   *  so it can be nested safely inside a state snapshot. */
+  function baseSettings() {
     return {
-      theme: 'dark', fontSize: 14, fontFamily: 'Consolas, "Cascadia Code", monospace',
+      theme: 'dark', monacoTheme: 'peabox-dark',
+      fontSize: 14, fontFamily: 'Consolas, "Cascadia Code", monospace',
       tabSize: 2, wordWrap: false, minimap: true, autoSave: false, autoSaveDelay: 800,
-      formatOnSave: false, formatOnSaveLanguages: 'javascript,typescript,json,html,css,scss,less,markdown', stickyScroll: false,
+      formatOnSave: false, formatOnSaveLanguages: 'javascript,typescript,json,html,css,scss,less,markdown',
+      profileFormatOnSave: false,
+      profileFormatOnSaveIds: 'javascript,python,go,rust,cpp,java,php,ruby,shell',
+      keybindings: {},
+      stickyScroll: false,
       terminalFontSize: 13, terminalShell: '',
-env: 'development',
+      env: 'development',
       runtimes: { python: 'python', node: 'node', go: 'go', powershell: 'powershell.exe' },
       excludes: DEFAULT_EXCLUDES.join(', '),
       sidebarWidth: 280, panelHeight: 220, showSidebar: true,
       ai: {
         enabled: false,
         provider: 'openai',
+        model: '',
+        endpoint: '',
         keys: {}
       }
     };
   }
 
-  function defaultState() {
-    return {
-      version: 2,
-      recent: [],
-      lastFolder: null,
-      openFiles: [],
-      activeFile: null,
-      gitMessage: '',
-      settings: defaultSettings()
-    };
+  function settingsProfileIds() {
+    return SETTINGS_PROFILE_IDS.slice();
   }
 
-  function sanitizeState(raw) {
-    var base = defaultState();
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
-    var out = base;
+  function isBuiltinSettingsProfile(id) {
+    return SETTINGS_PROFILE_IDS.indexOf(str(id)) >= 0;
+  }
 
-    if (Array.isArray(raw.recent)) {
-      out.recent = raw.recent.filter(function (x) { return typeof x === 'string' && x.length < 4096; }).slice(0, 15);
-    }
-    if (typeof raw.lastFolder === 'string') out.lastFolder = raw.lastFolder;
-    var open = Array.isArray(raw.openFiles) ? raw.openFiles : (raw.session && Array.isArray(raw.session.openFiles) ? raw.session.openFiles : []);
-    out.openFiles = open.filter(function (x) { return typeof x === 'string' && x.length < 4096; }).slice(0, 60);
-    if (typeof raw.activeFile === 'string') out.activeFile = raw.activeFile;
-    if (typeof raw.gitMessage === 'string') out.gitMessage = raw.gitMessage.slice(0, 5000);
+  function settingsProfileLabel(id) {
+    var value = str(id);
+    if (SETTINGS_PROFILE_LABELS[value]) return SETTINGS_PROFILE_LABELS[value];
+    return value.replace(/[-_]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); }) || 'Profile';
+  }
 
-    var rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
-    var s = out.settings;
+  function sanitizeSettingsProfileId(raw) {
+    return str(raw).trim().toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40);
+  }
+
+  /** Repairs one profile's values without recursing into the profile registry. */
+  function sanitizeSettings(raw) {
+    var rs = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    var s = baseSettings();
     if (rs.theme === 'light' || rs.theme === 'dark' || rs.theme === 'system') s.theme = rs.theme;
+    s.monacoTheme = sanitizeThemeId(rs.monacoTheme) ||
+      (s.theme === 'light' ? 'peabox-light' : 'peabox-dark');
     s.fontSize = clamp(rs.fontSize, 10, 30);
     if (typeof rs.fontFamily === 'string' && rs.fontFamily.trim()) s.fontFamily = rs.fontFamily.slice(0, 200);
     s.tabSize = clamp(rs.tabSize, 1, 8);
@@ -1145,6 +1659,14 @@ env: 'development',
     s.formatOnSave = !!rs.formatOnSave;
     s.stickyScroll = !!rs.stickyScroll;
     if (typeof rs.formatOnSaveLanguages === 'string') s.formatOnSaveLanguages = rs.formatOnSaveLanguages.slice(0, 500);
+    s.profileFormatOnSave = !!rs.profileFormatOnSave;
+    if (typeof rs.profileFormatOnSaveIds === 'string') s.profileFormatOnSaveIds = rs.profileFormatOnSaveIds.slice(0, 500);
+    if (rs.keybindings && typeof rs.keybindings === 'object' && !Array.isArray(rs.keybindings)) {
+      var knownIds = defaultKeyBindings().map(function (b) { return b.id; });
+      Object.keys(rs.keybindings).slice(0, 200).forEach(function (id) {
+        if (knownIds.indexOf(id) >= 0) s.keybindings[id] = normalizeKeyBinding(rs.keybindings[id]);
+      });
+    }
     s.terminalFontSize = clamp(rs.terminalFontSize, 9, 24);
     if (typeof rs.terminalShell === 'string') s.terminalShell = rs.terminalShell.slice(0, 1000);
     if (rs.runtimes && typeof rs.runtimes === 'object') {
@@ -1161,14 +1683,140 @@ env: 'development',
     if (rs.ai && typeof rs.ai === 'object' && !Array.isArray(rs.ai)) {
       s.ai.enabled = !!rs.ai.enabled;
       if (typeof rs.ai.provider === 'string' && rs.ai.provider.trim()) s.ai.provider = rs.ai.provider.trim().slice(0, 64);
+      if (typeof rs.ai.model === 'string') s.ai.model = rs.ai.model.slice(0, 200);
+      if (typeof rs.ai.endpoint === 'string') s.ai.endpoint = rs.ai.endpoint.slice(0, 500);
       if (rs.ai.keys && typeof rs.ai.keys === 'object' && !Array.isArray(rs.ai.keys)) {
-        Object.keys(rs.ai.keys).forEach(function (k) {
+        Object.keys(rs.ai.keys).slice(0, 20).forEach(function (k) {
           var key = String(rs.ai.keys[k]);
           if (key.trim()) s.ai.keys[k] = key.slice(0, 1024);
         });
       }
     }
+    return s;
+  }
+
+  /** Copy of the active values, suitable for storing as a profile snapshot. */
+  function snapshotSettings(raw) {
+    return sanitizeSettings(raw);
+  }
+
+  var SETTINGS_SYNC_FILE = 'peabox-settings.json';
+
+  function settingsSyncFile() {
+    return SETTINGS_SYNC_FILE;
+  }
+
+  function defaultSettingsSync() {
+    return { enabled: false, repo: '', file: SETTINGS_SYNC_FILE, branch: '', lastSyncAt: null };
+  }
+
+  function sanitizeSettingsSync(raw) {
+    var out = defaultSettingsSync();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    out.enabled = !!raw.enabled;
+    if (typeof raw.repo === 'string' && raw.repo.length < 4096) out.repo = raw.repo;
+    if (typeof raw.file === 'string' && raw.file.length < 256) {
+      var check = validateEntryName(raw.file);
+      if (check.ok && /\.json$/i.test(check.value)) out.file = check.value;
+    }
+    if (typeof raw.branch === 'string' && raw.branch.length < 200) {
+      var branch = validateBranchName(raw.branch);
+      if (branch.ok) out.branch = branch.value;
+    }
+    if (typeof raw.lastSyncAt === 'string' && Date.parse(raw.lastSyncAt)) out.lastSyncAt = raw.lastSyncAt;
+    out.enabled = out.enabled && !!out.repo;
     return out;
+  }
+
+  function defaultSettings() {
+    var profiles = {};
+    SETTINGS_PROFILE_IDS.forEach(function (id) { profiles[id] = baseSettings(); });
+    var s = baseSettings();
+    s.activeProfileId = 'default';
+    s.profiles = profiles;
+    s.sync = defaultSettingsSync();
+    return s;
+  }
+
+  function defaultState() {
+    return {
+      version: 2,
+      recent: [],
+      roots: [],
+      lastFolder: null,
+      openFiles: [],
+      activeFile: null,
+      gitMessage: '',
+      settings: defaultSettings()
+    };
+  }
+
+  function sanitizeState(raw) {
+    var base = defaultState();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+    var out = base;
+
+    if (Array.isArray(raw.recent)) {
+      out.recent = raw.recent.filter(function (x) { return typeof x === 'string' && x.length < 4096; }).slice(0, 15);
+    }
+    if (Array.isArray(raw.roots)) {
+      out.roots = raw.roots.filter(function (x) { return typeof x === 'string' && x.length < 4096; }).slice(0, 12);
+    }
+    if (typeof raw.lastFolder === 'string') out.lastFolder = raw.lastFolder;
+    var open = Array.isArray(raw.openFiles) ? raw.openFiles : (raw.session && Array.isArray(raw.session.openFiles) ? raw.session.openFiles : []);
+    out.openFiles = open.filter(function (x) { return typeof x === 'string' && x.length < 4096; }).slice(0, 60);
+    if (typeof raw.activeFile === 'string') out.activeFile = raw.activeFile;
+    if (typeof raw.gitMessage === 'string') out.gitMessage = raw.gitMessage.slice(0, 5000);
+
+    var rs = raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings) ? raw.settings : {};
+    var s = sanitizeSettings(rs);
+    s.profiles = {};
+
+    var rawProfiles = rs.profiles && typeof rs.profiles === 'object' && !Array.isArray(rs.profiles) ? rs.profiles : {};
+    Object.keys(rawProfiles).slice(0, 20).forEach(function (rawId) {
+      var id = sanitizeSettingsProfileId(rawId);
+      if (!id || s.profiles[id]) return;
+      var value = rawProfiles[rawId];
+      if (value && value.settings && typeof value.settings === 'object' && !Array.isArray(value.settings)) value = value.settings;
+      s.profiles[id] = sanitizeSettings(value);
+    });
+    SETTINGS_PROFILE_IDS.forEach(function (id) {
+      if (!s.profiles[id]) s.profiles[id] = baseSettings();
+    });
+
+    var requested = rs.activeProfileId === undefined ? 'default' : sanitizeSettingsProfileId(rs.activeProfileId);
+    if (!requested || !s.profiles[requested]) requested = 'default';
+    s.activeProfileId = requested;
+    s.sync = sanitizeSettingsSync(rs.sync);
+    out.settings = s;
+    return out;
+  }
+
+  /** Portable settings bundle for local sync. Files are read/written only by the
+   *  main process after an explicit native dialog selection. */
+  function exportSettingsBundle(raw) {
+    var settings = sanitizeState(raw).settings;
+    var portable = sanitizeSettings(settings);
+    portable.profiles = {};
+    Object.keys(settings.profiles).forEach(function (id) {
+      var profile = sanitizeSettings(settings.profiles[id]);
+      profile.ai.keys = {}; // never put provider keys in a portable file
+      portable.profiles[id] = profile;
+    });
+    portable.ai.keys = {};
+    portable.activeProfileId = settings.activeProfileId;
+    return JSON.stringify({ app: 'PeaBox', version: 1, settings: portable }, null, 2) + '\n';
+  }
+
+  function parseSettingsBundle(text) {
+    var data;
+    try { data = JSON.parse(str(text)); }
+    catch (err) { return { ok: false, error: 'Invalid settings JSON: ' + err.message }; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, error: 'Expected a settings JSON object.' };
+    if (data.app && data.app !== 'PeaBox') return { ok: false, error: 'This is not a PeaBox settings file.' };
+    var raw = data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings) ? data.settings : data;
+    var state = sanitizeState({ settings: raw });
+    return { ok: true, settings: state.settings };
   }
 
   /* ---------------- LSP / JSON-RPC protocol helpers ---------------- */
@@ -1558,6 +2206,17 @@ env: 'development',
     extname: extname,
     normalizeLanguage: normalizeLanguage,
     fileBadge: fileBadge,
+    languageProfiles: languageProfiles,
+    detectLanguageProfiles: detectLanguageProfiles,
+    profileForLanguage: profileForLanguage,
+    defaultKeyBindings: defaultKeyBindings,
+    normalizeKeyBinding: normalizeKeyBinding,
+    effectiveKeybindings: effectiveKeybindings,
+    keyFromEvent: keyFromEvent,
+    findKeyBinding: findKeyBinding,
+    keybindingConflicts: keybindingConflicts,
+    exportKeybindings: exportKeybindings,
+    parseKeybindingsJson: parseKeybindingsJson,
     escapeHtml: escapeHtml,
     clamp: clamp,
     normalizePath: normalizePath,
@@ -1584,9 +2243,23 @@ env: 'development',
     formatBytes: formatBytes,
     formatDuration: formatDuration,
     relativeTime: relativeTime,
+    themes: themes,
+    themeById: themeById,
+    sanitizeThemeId: sanitizeThemeId,
     defaultSettings: defaultSettings,
     defaultState: defaultState,
     sanitizeState: sanitizeState,
+    sanitizeSettings: sanitizeSettings,
+    snapshotSettings: snapshotSettings,
+    settingsProfileIds: settingsProfileIds,
+    settingsProfileLabel: settingsProfileLabel,
+    isBuiltinSettingsProfile: isBuiltinSettingsProfile,
+    sanitizeSettingsProfileId: sanitizeSettingsProfileId,
+    settingsSyncFile: settingsSyncFile,
+    defaultSettingsSync: defaultSettingsSync,
+    sanitizeSettingsSync: sanitizeSettingsSync,
+    exportSettingsBundle: exportSettingsBundle,
+    parseSettingsBundle: parseSettingsBundle,
     detectFileEncoding: detectFileEncoding,
     normalizeLineEndings: normalizeLineEndings,
     parseDiagnostics: parseDiagnostics,

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./node_modules/@xterm/xterm/css/xterm.css">
 </head>
 <body>
+  <a class="skip-link" href="#editor">Skip to editor</a>
   <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
     <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h6a2 2 0 0 1 2 2v1H7l-4 8V7Zm0 4h17l-4 8H5a2 2 0 0 1-2-2v-6Z"/></symbol>
@@ -126,7 +127,7 @@
             <button id="replaceAllBtn" class="replace-btn" title="Preview and replace all matches">Replace</button>
           </div>
           <div class="search-actions">
-            <span id="searchSummary" class="muted small">Type to search the workspace.</span>
+            <span id="searchSummary" class="muted small" aria-live="polite">Type to search the workspace.</span>
             <button id="searchReplaceToggle" class="mini-btn" title="Toggle replace"><svg class="icon"><use href="#i-edit"></use></svg></button>
             <button id="searchClear" class="mini-btn" title="Clear"><svg class="icon"><use href="#i-close"></use></svg></button>
           </div>
@@ -173,7 +174,7 @@
       <div id="tabs" class="tabs" role="tablist"></div>
       <div id="breadcrumb" class="breadcrumb hidden"></div>
       <div id="editorArea" class="editor-area">
-        <div id="editor" class="editor"></div>
+        <div id="editor" class="editor" tabindex="-1" aria-label="Code editor"></div>
         <div id="editor2" class="editor hidden"></div>
         <div id="diffEditor" class="editor hidden"></div>
 
@@ -265,7 +266,7 @@
       </section>
 
       <footer class="statusbar">
-        <span id="status" class="status-main">Ready</span>
+        <span id="status" class="status-main" aria-live="polite">Ready</span>
         <span id="runStatus" class="status-item hidden"></span>
         <span id="gitStatus" class="status-item clickable hidden" title="Open source control"></span>
         <span id="envStatus" class="status-item clickable" title="Click to change environment (dev/staging/prod)"></span>
@@ -312,6 +313,16 @@
   <script src="./node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="./node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
   <script src="./node_modules/monaco-editor/min/vs/loader.js"></script>
+  <script src="renderer/dom.js"></script>
+  <script src="renderer/context.js"></script>
+  <script src="renderer/modal.js"></script>
+  <script src="renderer/paths.js"></script>
+  <script src="renderer/search.js"></script>
+  <script src="renderer/git.js"></script>
+  <script src="renderer/git-gutter.js"></script>
+  <script src="renderer/lsp.js"></script>
+  <script src="renderer/ai.js"></script>
+  <script src="renderer/debug.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

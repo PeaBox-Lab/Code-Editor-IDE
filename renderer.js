@@ -4,77 +4,65 @@
 
 const PB = window.PeaBoxShared;
 const api = window.api;
-const $ = (id) => document.getElementById(id);
-const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+const RendererDom = window.PeaBoxRenderer && window.PeaBoxRenderer.dom;
+if (!RendererDom) throw new Error('PeaBox renderer DOM module is missing.');
+const { $, $$, el, icon, badgeFor, setHidden, toast } = RendererDom;
 
-const S = {
-  state: null,
-  root: null,
-  roots: [],
-  vimMode: false,
-  vimState: 'normal',
-  vimBuffer: '',
-  editor: null,
-  models: new Map(),
-  rootChildren: [],
-  treeCache: new Map(),
-  expanded: new Set(),
-  selectedPath: null,
-  fileIndex: null,
-  fileIndexRoot: null,
-  searchToken: 0,
-  git: null,
-  gitFiles: {},
-  gitBusy: false,
-  gitTimer: null,
-  focusCheckBusy: false,
-  session: null,
-  sessionTimer: null,
-  cli: null,
-  runId: null,
-  running: false,
-  runBuffer: null,
-  runPendingExit: null,
-  terminals: new Map(),
-  activeTerminal: null,
-  terminalSeq: 0,
-  palette: { open: false, mode: 'files', items: [], index: 0, query: '' },
-  modalOpen: false,
-  menuCleanup: null,
-  persistTimer: null,
-  closePrompt: false,
-  recoveryOffered: false,
-  panel: 'terminalPane',
-  problems: [],
-  editor2: null,
-  current2: null,
-  navHistory: [],
-  navIndex: -1,
-  navNavigating: false,
-  recentlyClosed: [],
-  blameCache: new Map(),
-  inlineBlame: false,
-  inlineBlameIds: null,
-  plugins: [],
-  pluginCommands: [],
-  breakpoints: new Map(),
-  debug: null,
-  compare: null,
-  diffEditor: null,
-  dragKey: null,
-  ai: {
-    enabled: false,
-    providers: [],
-    keyStatus: {},
-    model: '',
-    endpoint: ''
-  }
+const RendererContext = window.PeaBoxRenderer && window.PeaBoxRenderer.context;
+if (!RendererContext) throw new Error('PeaBox renderer context module is missing.');
+const { S, settings, currentEntry, nameOf, notify } = RendererContext;
+const RendererPaths = window.PeaBoxRenderer && window.PeaBoxRenderer.paths;
+if (!RendererPaths) throw new Error('PeaBox renderer path module is missing.');
+const { relativeFrom, relativeToRoot, samePath } = RendererPaths;
+const RendererModal = window.PeaBoxRenderer && window.PeaBoxRenderer.modal;
+if (!RendererModal) throw new Error('PeaBox renderer modal module is missing.');
+const { showModal, modalChoice, modalInput } = RendererModal;
+const RendererSearch = window.PeaBoxRenderer && window.PeaBoxRenderer.search;
+if (!RendererSearch) throw new Error('PeaBox renderer search module is missing.');
+const {
+  bindSearch, toggleReplaceRow, openWorkspaceReplace, replaceAllFlow,
+  clearResults, runSearch, searchMatchRanges, renderSearchResults, appendHighlighted
+} = RendererSearch;
+const RendererGit = window.PeaBoxRenderer && window.PeaBoxRenderer.git;
+if (!RendererGit) throw new Error('PeaBox renderer Git module is missing.');
+const {
+  gitCodeFor, maybeRefreshGit, changeCode, applyGitFiles, updateGitTreeBadges,
+  refreshGit, renderGitNoRepo, renderGit, gitRow, gitAction, gitSimple,
+  discardChange, openDiff, openHunkDiff, openFileHistory, openFileBlame,
+  refreshBranches, validateBranchName, switchBranch, createBranch,
+  deleteBranchFlow, amendCommitFlow, commitChanges, gitBulk, gitFullFetch
+} = RendererGit;
+const RendererGitGutter = window.PeaBoxRenderer && window.PeaBoxRenderer.gitGutter;
+if (!RendererGitGutter) throw new Error('PeaBox renderer Git gutter module is missing.');
+const {
+  gitRelativePath, scheduleGitGutter, updateGitGutter, applyGitGutter,
+  scheduleBlameFetch, fetchBlame, blameForLine, toggleInlineBlame,
+  applyInlineBlame, clearInlineBlame, wireBlameHover
+} = RendererGitGutter;
+const RendererLsp = window.PeaBoxRenderer && window.PeaBoxRenderer.lsp;
+if (!RendererLsp) throw new Error('PeaBox renderer LSP module is missing.');
+const {
+  lspRow, showLspServers, showLanguageProfiles, openLspStart, wireLspToEditor,
+  activeLspServer, currentLspParams, openLspLocation, goToDefinition,
+  findLspReferences, renameSymbolLsp
+} = RendererLsp;
+const RendererAi = window.PeaBoxRenderer && window.PeaBoxRenderer.ai;
+if (!RendererAi) throw new Error('PeaBox renderer AI module is missing.');
+const { initAi, openAiChat, openAiSettings } = RendererAi;
+const RendererDebug = window.PeaBoxRenderer && window.PeaBoxRenderer.debug;
+if (!RendererDebug) throw new Error('PeaBox renderer Debug module is missing.');
+const {
+  startDebugFlow, stopDebugSession, debugContinue, debugStepOver, debugStepIn,
+  debugStepOut, toggleBreakpoint, applyBreakpointDecorations,
+  debugToggleBreakpointAtCursor, wireDebugUi
+} = RendererDebug;
+
+window.PeaBoxRenderer.host = {
+  showModal, showView, reloadEntry, refreshExplorer, openFile, maybeRefreshGit,
+  openVirtual, showOutput, persistSoon, scheduleGitGutter,
+  ensureFileIndex, createTerminal, showPanel,
+  settingsRow, textInput, checkbox, selectInput
 };
-
-const settings = () => S.state.settings;
-const currentEntry = () => (S.current ? S.models.get(S.current) : null);
-const nameOf = (p) => PB.basename(p);
-const notify = (message, type, timeout) => toast(message, type, timeout);
 
 // Monaco cancels in-flight word-highlight requests when the editor model changes.
 // The cancellation rejects with "Canceled"; it is expected during fast tab switches.
@@ -85,138 +73,7 @@ window.addEventListener('unhandledrejection', (event) => {
   if (message === 'Canceled' && stack.includes('monaco-editor')) event.preventDefault();
 });
 
-/* ---------------- DOM helpers ---------------- */
-
-function el(tag, cls, text) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
-}
-
-function icon(name, cls) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('class', cls || 'icon');
-  svg.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', '#i-' + name);
-  svg.appendChild(use);
-  return svg;
-}
-
-function badgeFor(file) {
-  const b = PB.fileBadge(file);
-  return el('span', 'file-badge ' + b.cls, b.label);
-}
-
-function setHidden(node, hidden) {
-  if (node) node.classList.toggle('hidden', !!hidden);
-}
-
-/* ---------------- toasts ---------------- */
-
-function toast(message, type, timeout) {
-  const box = el('div', 'toast ' + (type || 'info'));
-  const body = el('div', 't-body', message);
-  const close = el('button', 't-close', '×');
-  close.setAttribute('aria-label', 'Dismiss notification');
-  close.onclick = () => box.remove();
-  box.append(icon(type === 'error' ? 'warning' : type === 'success' ? 'check' : 'info'), body, close);
-  $('toasts').appendChild(box);
-  const ms = timeout === undefined ? 4200 : timeout;
-  if (ms > 0) setTimeout(() => { if (box.isConnected) box.remove(); }, ms);
-  return box;
-}
-
 /* ---------------- modals ---------------- */
-
-function showModal(options) {
-  return new Promise((resolve) => {
-    const overlay = $('modal');
-    const title = $('modalTitle');
-    const body = $('modalBody');
-    const footer = $('modalFooter');
-    const previous = document.activeElement;
-
-    title.textContent = options.title || '';
-    body.replaceChildren();
-    if (options.body instanceof Node) body.appendChild(options.body);
-    else if (typeof options.body === 'string') body.innerHTML = options.body;
-
-    footer.replaceChildren();
-    let done = false;
-
-    function finish(value) {
-      if (done) return;
-      done = true;
-      overlay.classList.add('hidden');
-      document.removeEventListener('keydown', onKey, true);
-      S.modalOpen = false;
-      if (previous && previous.focus) { try { previous.focus(); } catch { /* ignore */ } }
-      resolve(value);
-    }
-
-    (options.actions || [{ label: 'Close', value: null }]).forEach((action) => {
-      const btn = el('button', action.class || '', action.label);
-      btn.onclick = () => finish(action.value === undefined ? action.label : action.value);
-      footer.appendChild(btn);
-    });
-
-    function onKey(event) {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(null); }
-      else if (event.key === 'Tab') {
-        const focusables = $$('button, input, textarea, select, [tabindex]:not([tabindex="-1"])', overlay)
-          .filter((n) => !n.disabled && n.offsetParent !== null);
-        if (!focusables.length) return;
-        const first = focusables[0], last = focusables[focusables.length - 1];
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-      }
-    }
-
-    overlay.classList.remove('hidden');
-    S.modalOpen = true;
-    document.addEventListener('keydown', onKey, true);
-
-    const focusTarget = body.querySelector('input, textarea, select, button') || footer.querySelector('button');
-    if (focusTarget) setTimeout(() => focusTarget.focus(), 20);
-
-    if (typeof options.onReady === 'function') options.onReady({ body, footer, finish });
-  });
-}
-
-function modalChoice(title, message, actions) {
-  const body = el('div');
-  body.appendChild(el('p', null, message));
-  return showModal({ title, body, actions });
-}
-
-function modalInput(title, labelText, value, confirmLabel, note) {
-  const body = el('div');
-  const label = el('label', 'modal-note', labelText);
-  const input = el('input', 'modal-input');
-  input.type = 'text';
-  input.value = value || '';
-  input.spellcheck = false;
-  body.append(label, input);
-  if (note) body.appendChild(el('div', 'modal-note', note));
-  return showModal({
-    title, body,
-    actions: [{ label: 'Cancel', value: null }, { label: confirmLabel || 'Create', value: '__ok', class: 'primary' }],
-    onReady: ({ finish }) => {
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); finish('__ok'); }
-      });
-      setTimeout(() => { input.focus(); input.select(); }, 30);
-      input.dataset.finish = '1';
-      input.addEventListener('input', () => { input.dataset.value = input.value; });
-      input.__finish = finish;
-    }
-  }).then((v) => {
-    if (v === '__ok') return input.value.trim();
-    return null;
-  });
-}
 
 /* ---------------- context menu ---------------- */
 
@@ -261,50 +118,108 @@ function showContextMenu(x, y, items) {
 
 /* ---------------- theme / layout ---------------- */
 
+function themeIdForSettings() {
+  return PB.sanitizeThemeId(settings().monacoTheme) ||
+    (settings().theme === 'light' ? 'peabox-light' : 'peabox-dark');
+}
+
+function applyTerminalThemes() {
+  for (const session of S.terminals.values()) {
+    if (session.term) session.term.options.theme = terminalTheme();
+  }
+}
+
 async function chooseThemeFlow() {
-  const themes = ['peabox-dark', 'peabox-light', 'peabox-solarized-dark', 'peabox-high-contrast'];
-  const body = el('div');
-  const list = el('div', 'modal-list');
+  const originalId = themeIdForSettings();
+  let selectedId = originalId;
+  const body = el('div', 'theme-picker');
+  body.appendChild(el('p', null, 'Preview a theme, then apply it. Cancel restores your current theme.'));
+  const list = el('div', 'modal-list theme-list');
   body.appendChild(list);
-  const picked = await new Promise((resolve) => {
-    themes.forEach((t) => {
-      const item = el('div', 'modal-item');
-      item.appendChild(el('div', 'mi-title', t));
-      item.tabIndex = 0;
-      item.onclick = () => resolve(t);
-      item.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); resolve(t); } };
-      list.appendChild(item);
-    });
-    showModal({ title: 'Choose Theme', body, actions: [{ label: 'Cancel', value: null }] })
-      .then((v) => { if (v !== null) resolve(null); });
+  const note = el('div', 'theme-preview-note');
+  body.appendChild(note);
+  const rows = new Map();
+
+  const select = (id) => {
+    selectedId = id;
+    const meta = PB.themeById(id) || PB.themeById(originalId);
+    for (const [themeId, row] of rows) {
+      const active = themeId === id;
+      row.classList.toggle('selected', active);
+      row.setAttribute('aria-pressed', String(active));
+      const badge = row.querySelector('.theme-current');
+      if (badge) badge.textContent = active ? 'Previewing' : (themeId === originalId ? 'Current' : '');
+    }
+    note.textContent = meta ? meta.description : '';
+    applyTheme(id);
+    applyTerminalThemes();
+  };
+
+  for (const meta of PB.themes()) {
+    const row = el('button', 'modal-item theme-item');
+    row.type = 'button';
+    row.dataset.themeId = meta.id;
+    row.setAttribute('aria-pressed', String(meta.id === selectedId));
+    const swatches = el('div', 'theme-swatches');
+    for (const color of meta.swatches) {
+      const swatch = el('span', 'theme-swatch');
+      swatch.style.background = color;
+      swatches.appendChild(swatch);
+    }
+    const text = el('div', 'mi-body');
+    text.appendChild(el('div', 'mi-title', meta.label));
+    text.appendChild(el('div', 'mi-sub', meta.description));
+    const badge = el('span', 'theme-current', meta.id === originalId ? 'Current' : '');
+    row.append(swatches, text, badge);
+    row.onmouseenter = () => select(meta.id);
+    row.onfocus = () => select(meta.id);
+    row.onclick = () => select(meta.id);
+    rows.set(meta.id, row);
+    list.appendChild(row);
+  }
+  select(originalId);
+
+  const result = await showModal({
+    title: 'Choose Theme',
+    body,
+    actions: [{ label: 'Cancel', value: null }, { label: 'Apply', value: 'apply', class: 'primary' }],
+    onReady: () => { const current = rows.get(selectedId); if (current) current.focus(); }
   });
-  if (!picked) return;
-  settings().theme = picked.includes('light') ? 'light' : 'dark';
-  // store chosen monaco theme name in settings for applyTheme to use
-  settings().monacoTheme = picked;
+  if (result !== 'apply') {
+    applyTheme(originalId);
+    applyTerminalThemes();
+    return;
+  }
+  const chosen = PB.themeById(selectedId) || PB.themeById('peabox-dark');
+  settings().theme = chosen.uiTheme;
+  settings().monacoTheme = chosen.id;
   applyTheme();
+  applyTerminalThemes();
   persistSoon();
-  toast('Theme: ' + picked, 'success', 1800);
+  toast('Theme: ' + chosen.label, 'success', 1800);
 }
 
 function resolvedTheme() {
-  const s = settings();
-  return s.theme === 'light' ? 'light' : 'dark';
+  const current = document.documentElement.dataset.theme;
+  if (current === 'light' || current === 'dark') return current;
+  return settings().theme === 'light' ? 'light' : 'dark';
 }
 
 function resolvedMonacoTheme() {
-  const s = settings();
-  if (s.monacoTheme) return s.monacoTheme;
-  return s.theme === 'light' ? 'peabox-light' : 'peabox-dark';
+  return themeIdForSettings();
 }
 
-function applyTheme() {
-  const theme = resolvedTheme();
-  document.documentElement.dataset.theme = theme;
+function applyTheme(themeId) {
+  const id = PB.sanitizeThemeId(themeId || settings().monacoTheme) || themeIdForSettings();
+  const meta = PB.themeById(id);
+  const ui = meta ? meta.uiTheme : (settings().theme === 'light' ? 'light' : 'dark');
+  document.documentElement.dataset.theme = ui;
+  if (meta) document.documentElement.dataset.themeId = meta.id;
+  else delete document.documentElement.dataset.themeId;
   const btn = $('themeBtn');
-  btn.replaceChildren(icon(theme === 'dark' ? 'sun' : 'moon'));
-  btn.title = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
-  if (S.editor) monaco.editor.setTheme(resolvedMonacoTheme());
+  btn.replaceChildren(icon(ui === 'dark' ? 'sun' : 'moon'));
+  btn.title = ui === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  if (S.editor) monaco.editor.setTheme(meta ? meta.id : resolvedMonacoTheme());
 }
 
 function applyLayout() {
@@ -485,6 +400,7 @@ function sessionNow() {
 function persistNow() {
   if (!S.state) return;
   S.state.lastFolder = S.root;
+  S.state.roots = S.roots.slice();
   S.state.openFiles = Array.from(S.models.values()).filter((e) => !e.virtual && e.path).map((e) => e.path);
   const cur = currentEntry();
   S.state.activeFile = cur && !cur.virtual ? cur.path : null;
@@ -620,6 +536,7 @@ function initMonaco() {
       tabSize: settings().tabSize,
       wordWrap: settings().wordWrap ? 'on' : 'off',
       minimap: { enabled: settings().minimap },
+      glyphMargin: true,
       smoothScrolling: true,
       cursorBlinking: 'smooth',
       cursorSmoothCaretAnimation: 'on',
@@ -707,15 +624,6 @@ function syncWelcome() {
   showWelcome(!currentEntry());
 }
 
-function relativeToRoot(p) {
-  if (!S.root) return p;
-  const root = PB.normalizePath(S.root);
-  const full = PB.normalizePath(p);
-  if (full.toLowerCase() === root.toLowerCase()) return PB.basename(p);
-  if (full.toLowerCase().indexOf(root.toLowerCase() + '/') === 0) return full.slice(root.length + 1);
-  return p;
-}
-
 async function loadWorkspace(tree, options) {
   options = options || {};
   S.root = tree.root;
@@ -764,15 +672,51 @@ async function addRootFolder() {
   try {
     const tree = await api.workspace.choose();
     if (!tree) return;
-    if (S.roots.includes(tree.root)) { toast('Folder already in workspace.', 'info', 2000); return; }
+    if (S.roots.some((root) => samePath(root, tree.root))) { toast('Folder already in workspace.', 'info', 2000); return; }
     S.roots.push(tree.root);
     S.treeCache.set(tree.root, tree.children || []);
     S.expanded.add(tree.root);
+    invalidateFileIndex();
     renderExplorer();
     persistSoon();
     toast('Added ' + PB.basename(tree.root), 'success', 1800);
   } catch (err) { toast(err.message, 'error'); }
 }
+
+function removeRoot(root) {
+  if (!root || samePath(root, S.root) || S.roots.length <= 1) {
+    toast('The primary workspace folder cannot be removed.', 'warn');
+    return;
+  }
+  S.roots = S.roots.filter((candidate) => !samePath(candidate, root));
+  S.treeCache.delete(root);
+  S.expanded.delete(root);
+  invalidateFileIndex();
+  renderExplorer();
+  persistSoon();
+  toast('Removed ' + PB.basename(root), 'success', 1800);
+}
+
+function invalidateFileIndex() {
+  S.fileIndex = null;
+  S.fileIndexRoot = null;
+}
+
+async function restoreExtraRoots() {
+  const saved = (S.state && S.state.roots) || [];
+  for (const dir of saved) {
+    if (!dir || samePath(dir, S.root) || S.roots.some((root) => samePath(root, dir))) continue;
+    try {
+      const tree = await api.workspace.load(dir);
+      if (!tree) continue;
+      S.roots.push(tree.root);
+      S.treeCache.set(tree.root, tree.children || []);
+      S.expanded.add(tree.root);
+    } catch { /* skip stale folders */ }
+  }
+  if (S.roots.length > 1) renderExplorer();
+}
+
 async function openWorkspacePath(dir) {
   try {
     const tree = await api.workspace.load(dir);
@@ -832,8 +776,16 @@ function renderExplorer() {
   host.classList.toggle('empty', false);
   for (const root of S.roots) {
     const header = el('div', 'tree-root-header');
-    header.textContent = PB.basename(root);
+    header.appendChild(el('span', 'root-name', PB.basename(root)));
     header.title = root;
+    if (!samePath(root, S.root)) {
+      const remove = el('button', 'mini-btn root-remove', '');
+      remove.appendChild(icon('close'));
+      remove.title = 'Remove ' + PB.basename(root) + ' from workspace';
+      remove.setAttribute('aria-label', remove.title);
+      remove.onclick = (e) => { e.stopPropagation(); removeRoot(root); };
+      header.appendChild(remove);
+    }
     host.appendChild(header);
     const kids = S.treeCache.get(root);
     const childHost = el('div', 'tree-children');
@@ -864,12 +816,6 @@ function appendNodes(nodes, host, depth) {
       }
     }
   }
-}
-
-function gitCodeFor(path) {
-  if (!S.root || !path) return null;
-  const rel = PB.normalizePath(relativeToRoot(path));
-  return S.gitFiles[rel] || S.gitFiles[rel.toLowerCase()] || null;
 }
 
 function createTreeRow(node, depth) {
@@ -1462,8 +1408,36 @@ async function saveFile(entry, options) {
 
   entry.saving = true;
   const version = entry.model.getVersionId();
-  if (settings().formatOnSave && currentEntry() === entry && !entry.virtual) {
-    const langs = String(settings().formatOnSaveLanguages || '')
+  const s = settings();
+  let profileFormatted = false;
+  if (s.profileFormatOnSave && currentEntry() === entry && !entry.virtual) {
+    const ids = String(s.profileFormatOnSaveIds || '')
+      .split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const profile = PB.profileForLanguage(entry.model.getLanguageId()) || PB.profileForLanguage(entry.path);
+    if (profile && profile.formatter && (!ids.length || ids.includes(profile.id))) {
+      try {
+        const res = await api.format.text({
+          profileId: profile.id,
+          file: entry.path,
+          cwd: S.root || undefined,
+          text: entry.model.getValue()
+        });
+        if (!res || !res.ok) throw new Error((res && res.error) || 'Formatter failed.');
+        entry.reloading = true;
+        entry.model.executeEdits('peabox-profile-formatter', [{
+          range: entry.model.getFullModelRange(),
+          text: res.text,
+          forceMoveMarkers: true
+        }]);
+        entry.reloading = false;
+        profileFormatted = true;
+      } catch (err) {
+        toast('Formatter failed for ' + profile.label + ': ' + err.message, 'error', 5000);
+      }
+    }
+  }
+  if (!profileFormatted && s.formatOnSave && currentEntry() === entry && !entry.virtual) {
+    const langs = String(s.formatOnSaveLanguages || '')
       .split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
     const langId = String(entry.model.getLanguageId() || '').toLowerCase();
     if (!langs.length || langs.includes(langId)) {
@@ -1664,2105 +1638,6 @@ async function checkExternalChangesOnFocus() {
       'warn', 7000
     );
   }
-}
-
-/* ---------------- search ---------------- */
-
-function bindSearch() {
-  let timer = null;
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(() => runSearch(), 380); };
-  $('searchInput').addEventListener('input', schedule);
-  $('searchInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); runSearch(); }
-    if (e.key === 'Escape') { $('searchInput').value = ''; clearResults(); }
-  });
-  $('searchCase').onclick = () => { $('searchCase').classList.toggle('active'); runSearch(); };
-  $('searchWord').onclick = () => { $('searchWord').classList.toggle('active'); runSearch(); };
-  $('searchRegex').onclick = () => { $('searchRegex').classList.toggle('active'); runSearch(); };
-  $('searchClear').onclick = () => { $('searchInput').value = ''; $('searchCase').classList.remove('active'); $('searchWord').classList.remove('active'); $('searchRegex').classList.remove('active'); clearResults(); };
-  $('searchReplaceToggle').onclick = () => toggleReplaceRow();
-  $('replaceAllBtn').onclick = () => { replaceAllFlow().catch((err) => toast(err.message, 'error')); };
-  $('replaceInput').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') { event.preventDefault(); replaceAllFlow().catch((err) => toast(err.message, 'error')); }
-  });
-}
-
-function toggleReplaceRow(force) {
-  const row = $('searchReplaceRow');
-  const show = force === undefined ? row.classList.contains('hidden') : !!force;
-  row.classList.toggle('hidden', !show);
-  $('searchReplaceToggle').classList.toggle('active', show);
-  if (show) setTimeout(() => $('replaceInput').focus(), 30);
-}
-
-function openWorkspaceReplace() {
-  showView('search');
-  toggleReplaceRow(true);
-  setTimeout(() => {
-    const input = $('searchInput').value.trim() ? $('replaceInput') : $('searchInput');
-    input.focus();
-  }, 50);
-}
-
-async function replaceAllFlow() {
-  if (!S.root) { toast('Open a folder first.', 'warn'); return; }
-  const query = $('searchInput').value;
-  if (!query.trim()) { toast('Enter search text first.', 'warn'); return; }
-  const replacement = $('replaceInput').value;
-  const options = {
-    root: S.root, query, replacement,
-    caseSensitive: $('searchCase').classList.contains('active'),
-    wholeWord: $('searchWord').classList.contains('active'),
-    useRegex: $('searchRegex').classList.contains('active'),
-    excludes: PB.splitExcludes(settings().excludes)
-  };
-  let preview;
-  try { preview = await api.workspace.replace({ ...options, dryRun: true }); }
-  catch (err) { toast('Replace preview failed: ' + err.message, 'error', 6000); return; }
-  if (!preview.total) { toast('No matches found for "' + query + '".', 'info', 2200); return; }
-
-  const body = el('div');
-  body.appendChild(el('p', null,
-    preview.total + ' match' + (preview.total === 1 ? '' : 'es') + ' in ' +
-    preview.files.length + ' file' + (preview.files.length === 1 ? '' : 's') +
-    (preview.truncated ? ' (limited to 500 files)' : '') + '.'
-  ));
-  const list = el('div', 'modal-list');
-  preview.files.slice(0, 60).forEach((file) => {
-    const item = el('div', 'modal-item');
-    const info = el('div', 'mi-body');
-    info.append(
-      el('div', 'mi-title', relativeToRoot(file.path) || file.rel),
-      el('div', 'mi-sub', file.count + ' match' + (file.count === 1 ? '' : 'es'))
-    );
-    item.appendChild(info);
-    list.appendChild(item);
-  });
-  if (preview.files.length > 60) {
-    list.appendChild(el('div', 'modal-note', '…and ' + (preview.files.length - 60) + ' more files.'));
-  }
-  body.appendChild(list);
-
-  const answer = await showModal({
-    title: 'Replace in files',
-    body,
-    actions: [
-      { label: 'Cancel', value: null },
-      { label: 'Replace ' + preview.total, value: 'replace', class: 'primary' }
-    ]
-  });
-  if (answer !== 'replace') return;
-
-  let result;
-  try { result = await api.workspace.replace({ ...options, dryRun: false }); }
-  catch (err) { toast('Replace failed: ' + err.message, 'error', 7000); return; }
-  toast('Replaced ' + result.total + ' match' + (result.total === 1 ? '' : 'es') +
-    ' in ' + result.files.length + ' file' + (result.files.length === 1 ? '' : 's') + '.', 'success', 5000);
-
-  const changed = new Set((result.files || []).map((f) => PB.normalizePath(f.path).toLowerCase()));
-  for (const entry of Array.from(S.models.values())) {
-    if (entry.virtual || !entry.path || !changed.has(PB.normalizePath(entry.path).toLowerCase())) continue;
-    if (entry.dirty) {
-      toast(nameOf(entry.path) + ' changed on disk and has unsaved edits.', 'warn', 6000);
-      continue;
-    }
-    try { await reloadEntry(entry); } catch { /* keep tab as-is */ }
-  }
-  S.fileIndex = null;
-  S.fileIndexRoot = null;
-  await refreshExplorer();
-  maybeRefreshGit();
-  await runSearch();
-}
-
-function clearResults() {
-  S.searchToken++;
-  $('searchResults').replaceChildren();
-  $('searchSummary').textContent = 'Type to search the workspace.';
-}
-
-async function runSearch() {
-  const query = $('searchInput').value;
-  if (!S.roots || !S.roots.length) { $('searchSummary').textContent = 'Open a folder to search.'; return; }
-  if (!query.trim()) { clearResults(); return; }
-  const token = ++S.searchToken;
-  $('searchSummary').textContent = 'Searching…';
-  $('searchResults').replaceChildren(el('div', 'search-empty', 'Searching…'));
-  try {
-    const roots = S.roots.length ? S.roots : [S.root];
-    const allHits = [];
-    let truncated = false;
-    let error = null;
-    for (const root of roots) {
-      if (token !== S.searchToken) return;
-      const res = await api.workspace.search({
-        root, query,
-        caseSensitive: $('searchCase').classList.contains('active'),
-        wholeWord: $('searchWord').classList.contains('active'),
-        useRegex: $('searchRegex').classList.contains('active'),
-        excludes: PB.splitExcludes(settings().excludes),
-        maxResults: 800
-      });
-      if (res.error) { error = res.error; break; }
-      allHits.push(...(res.hits || []));
-      if (res.truncated) truncated = true;
-      if (allHits.length >= 800) { truncated = true; break; }
-    }
-    if (token !== S.searchToken) return;
-    if (error) {
-      $('searchSummary').textContent = 'Invalid pattern.';
-      $('searchResults').replaceChildren(el('div', 'search-empty', error));
-      return;
-    }
-    renderSearchResults({ hits: allHits.slice(0, 800), truncated, filesScanned: 0 }, query);
-  } catch (err) {
-    if (token !== S.searchToken) return;
-    $('searchSummary').textContent = 'Search failed.';
-    $('searchResults').replaceChildren(el('div', 'search-empty', err.message));
-  }
-}
-
-function searchMatchRanges(text, query, useRegex, caseSensitive, wholeWord) {
-  const ranges = [];
-  if (!query) return ranges;
-  if (useRegex) {
-    let re;
-    try { re = new RegExp(query, caseSensitive ? 'g' : 'gi'); } catch { return ranges; }
-    let m = re.exec(text);
-    while (m) {
-      if (m[0].length) ranges.push([m.index, m[0].length]);
-      else re.lastIndex++;
-      m = re.exec(text);
-    }
-    return ranges;
-  }
-  const hay = caseSensitive ? text : text.toLowerCase();
-  const needle = caseSensitive ? query : query.toLowerCase();
-  let start = 0, index = hay.indexOf(needle);
-  while (index >= 0) {
-    if (!wholeWord || PB.boundaryMatch(text, index, needle.length)) ranges.push([index, needle.length]);
-    start = index + Math.max(1, needle.length);
-    index = hay.indexOf(needle, start);
-  }
-  return ranges;
-}
-
-function renderSearchResults(res, query) {
-  const host = $('searchResults');
-  host.replaceChildren();
-  const hits = res.hits || [];
-  const useRegex = $('searchRegex').classList.contains('active');
-  const caseSensitive = $('searchCase').classList.contains('active');
-  const wholeWord = $('searchWord').classList.contains('active');
-  if (!hits.length) {
-    $('searchSummary').textContent = 'No results' + (res.truncated ? ' (search limit reached)' : '');
-    host.appendChild(el('div', 'search-empty', 'No matches for "' + query + '".'));
-    return;
-  }
-  const groups = new Map();
-  for (const hit of hits) {
-    if (!groups.has(hit.path)) groups.set(hit.path, []);
-    groups.get(hit.path).push(hit);
-  }
-  $('searchSummary').textContent = hits.length + ' result' + (hits.length === 1 ? '' : 's') + ' in ' + groups.size + ' file' + (groups.size === 1 ? '' : 's') + (res.truncated ? ' (truncated)' : '');
-  for (const [file, fileHits] of groups) {
-    const group = el('div', 'search-group');
-    const head = el('div', 'search-file');
-    const chevron = el('span', 'search-chevron', '▾');
-    head.append(chevron, badgeFor(file), el('span', 'path', relativeToRoot(file)), el('span', 'count', String(fileHits.length)));
-    head.title = file;
-    head.onclick = () => {
-      const collapsed = group.classList.toggle('collapsed');
-      chevron.textContent = collapsed ? '▸' : '▾';
-    };
-    group.appendChild(head);
-    for (const hit of fileHits) {
-      const row = el('div', 'search-hit');
-      row.appendChild(el('span', 'line', String(hit.line)));
-      const snippet = el('span', 'snippet');
-      appendHighlighted(snippet, hit.text, query, useRegex, caseSensitive, wholeWord);
-      row.appendChild(snippet);
-      row.title = hit.text;
-      row.onclick = () => openFile(hit.path, hit.line, hit.column);
-      group.appendChild(row);
-    }
-    host.appendChild(group);
-  }
-}
-
-function appendHighlighted(host, text, query, useRegex, caseSensitive, wholeWord) {
-  const ranges = searchMatchRanges(text, query, useRegex, caseSensitive, wholeWord);
-  if (!ranges.length) { host.textContent = text; return; }
-  let start = 0;
-  for (const [index, length] of ranges) {
-    if (index > start) host.appendChild(document.createTextNode(text.slice(start, index)));
-    host.appendChild(el('mark', null, text.slice(index, index + length)));
-    start = index + length;
-  }
-  if (start < text.length) host.appendChild(document.createTextNode(text.slice(start)));
-}
-
-/* ---------------- git ---------------- */
-
-function maybeRefreshGit() {
-  if (!S.root) return;
-  clearTimeout(S.gitTimer);
-  S.gitTimer = setTimeout(() => refreshGit(), 700);
-}
-
-function changeCode(change) {
-  if (!change) return 'M';
-  if (change.untracked) return 'U';
-  const x = change.x || ' ';
-  const y = change.y || ' ';
-  if (x === '?' && y === '?') return 'U';
-  if (x === 'R' || y === 'R' || x === 'C' || y === 'C') return 'R';
-  if (x === 'D' || y === 'D') return 'D';
-  if (x === 'A' || y === 'A') return 'A';
-  return 'M';
-}
-
-function applyGitFiles(st) {
-  const map = {};
-  if (st && st.files && typeof st.files === 'object') {
-    for (const key of Object.keys(st.files)) map[PB.normalizePath(key)] = st.files[key];
-  }
-  if (!Object.keys(map).length && st && Array.isArray(st.changes)) {
-    for (const change of st.changes) {
-      if (!change || !change.path) continue;
-      map[PB.normalizePath(change.path)] = changeCode(change);
-    }
-  }
-  S.gitFiles = map;
-  updateGitTreeBadges();
-}
-
-function updateGitTreeBadges() {
-  for (const row of $$('.tree-row.file')) {
-    const path = row.dataset.path;
-    const old = row.querySelector('.tree-git');
-    if (old) old.remove();
-    const code = gitCodeFor(path);
-    if (!code) continue;
-    const name = row.querySelector('.tree-name');
-    const badge = el('span', 'tree-git git-' + code, code);
-    if (name && name.nextSibling) row.insertBefore(badge, name.nextSibling);
-    else row.appendChild(badge);
-  }
-}
-
-async function refreshGit() {
-  if (!S.root) { renderGitNoRepo('Open a folder to use Git.'); return; }
-  if (S.gitBusy) { S.gitPending = true; return; }
-  S.gitBusy = true;
-  try {
-    const st = await api.git.status(S.root);
-    S.git = st;
-    renderGit(st);
-    if (st.repo) await refreshBranches();
-  } catch (err) {
-    renderGitNoRepo(err.message);
-  } finally {
-    S.gitBusy = false;
-    if (S.gitPending) { S.gitPending = false; setTimeout(() => refreshGit(), 80); }
-  }
-  scheduleGitGutter(currentEntry());
-}
-
-/* ---------------- git gutter + inline blame ---------------- */
-
-function gitRelativePath(path) {
-  if (!S.root || !path) return '';
-  return PB.normalizePath(relativeToRoot(path));
-}
-
-function scheduleGitGutter(entry) {
-  if (!entry || entry.virtual || !entry.path || !S.root || !S.git || !S.git.repo) return;
-  clearTimeout(entry.gutterTimer);
-  entry.gutterTimer = setTimeout(() => updateGitGutter(entry), 300);
-}
-
-async function updateGitGutter(entry) {
-  if (!entry || entry.virtual || !entry.path || !S.root) return;
-  if (!S.editor || S.editor.getModel() !== entry.model) return;
-  const token = (entry.gutterToken || 0) + 1;
-  entry.gutterToken = token;
-  let marks = [];
-  try {
-    const rel = gitRelativePath(entry.path);
-    const code = S.gitFiles[rel] || S.gitFiles[rel.toLowerCase()] || null;
-    if (code === 'U' || code === 'A') {
-      const lineCount = entry.model.getLineCount();
-      for (let i = 1; i <= lineCount; i++) marks.push({ line: i, type: 'add' });
-    } else if (code) {
-      const res = await api.git.diffLines({ cwd: S.root, file: entry.path });
-      if (token !== entry.gutterToken) return;
-      if (res && res.ok) marks = res.marks || [];
-    }
-  } catch { marks = []; }
-  if (token !== entry.gutterToken) return;
-  applyGitGutter(entry, marks);
-}
-
-function applyGitGutter(entry, marks) {
-  if (!entry || !S.editor || S.editor.getModel() !== entry.model) return;
-  const ruler = {
-    add: 'rgba(87,166,74,0.55)',
-    mod: 'rgba(48,133,203,0.55)',
-    del: 'rgba(190,80,70,0.55)'
-  };
-  const decorations = (marks || []).map((m) => ({
-    range: new monaco.Range(m.line, 1, m.line, 1),
-    options: {
-      isWholeLine: false,
-      glyphMarginClassName: 'git-gutter-' + m.type,
-      glyphMarginHoverMessage: {
-        value: m.type === 'del'
-          ? (m.count || 1) + ' line' + ((m.count || 1) === 1 ? '' : 's') + ' deleted here'
-          : (m.type === 'add' ? 'Added line' : 'Modified line') + ' (vs HEAD)'
-      },
-      overviewRuler: { color: ruler[m.type], position: monaco.editor.OverviewRulerLane.Left },
-      minimap: null
-    }
-  }));
-  const old = entry.gutterIds || [];
-  try {
-    entry.gutterIds = entry.model.deltaDecorations(old, decorations);
-  } catch { entry.gutterIds = []; }
-}
-
-let blameHoverWired = new Set();
-let blameFetchTimer = null;
-
-function scheduleBlameFetch(entry) {
-  clearTimeout(blameFetchTimer);
-  blameFetchTimer = setTimeout(() => fetchBlame(entry), 350);
-}
-
-async function fetchBlame(entry) {
-  if (!entry || entry.virtual || !entry.path || !S.root || !S.git || !S.git.repo) return;
-  const rel = gitRelativePath(entry.path);
-  if (!S.gitFiles[rel] && !S.gitFiles[rel.toLowerCase()]) {
-    // Untracked by status? Still may be tracked; only skip when explicitly untracked.
-    if (S.gitFiles[rel] === 'U' || S.gitFiles[rel.toLowerCase()] === 'U') return;
-  }
-  try {
-    const res = await api.git.blame({ cwd: S.root, file: entry.path });
-    if (!res || !res.ok) return;
-    const records = PB.parseGitBlame(res.stdout || '');
-    if (records.length) S.blameCache.set(entry.path, records);
-    else S.blameCache.delete(entry.path);
-  } catch { /* blame unavailable */ }
-}
-
-function blameForLine(entry, line) {
-  if (!entry || !entry.path) return null;
-  const records = S.blameCache.get(entry.path);
-  if (!records || !records.length) return null;
-  let lo = 0, hi = records.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const rec = records[mid];
-    if (rec.line === line) return rec;
-    if (rec.line < line) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return null;
-}
-
-async function toggleInlineBlame() {
-  S.inlineBlame = !S.inlineBlame;
-  if (S.inlineBlame) {
-    await applyInlineBlame(currentEntry());
-    toast('Inline blame enabled.', 'info', 1600);
-  } else {
-    clearInlineBlame();
-    toast('Inline blame disabled.', 'info', 1600);
-  }
-}
-
-async function applyInlineBlame(entry) {
-  if (!entry || entry.virtual || !entry.path || !S.editor || S.editor.getModel() !== entry.model) return;
-  clearInlineBlame();
-  if (!S.blameCache.has(entry.path)) {
-    try {
-      const res = await api.git.blame({ cwd: S.root, file: entry.path });
-      if (res && res.ok) {
-        const records = PB.parseGitBlame(res.stdout || '');
-        if (records.length) S.blameCache.set(entry.path, records);
-      }
-    } catch { /* blame unavailable */ }
-  }
-  const records = S.blameCache.get(entry.path);
-  if (!records || !records.length) return;
-  const decorations = [];
-  for (let line = 1; line <= entry.model.getLineCount(); line++) {
-    const rec = blameForLine(entry, line);
-    if (!rec) continue;
-    const when = rec.time ? new Date(rec.time * 1000) : null;
-    const whenText = when ? PB.relativeTime(when.getTime()) : '';
-    const label = (rec.author || 'Unknown') + (whenText ? ' · ' + whenText : '');
-    decorations.push({
-      range: new monaco.Range(line, 1, line, 1),
-      options: {
-        after: { content: '  ' + label, inlineClassName: 'inline-blame' },
-        isWholeLine: false
-      }
-    });
-  }
-  try { S.inlineBlameIds = entry.model.deltaDecorations([], decorations); } catch { S.inlineBlameIds = null; }
-}
-
-function clearInlineBlame() {
-  for (const entry of S.models.values()) {
-    if (entry.inlineBlameIds && entry.model) {
-      try { entry.model.deltaDecorations(entry.inlineBlameIds, []); } catch { /* ignore */ }
-      entry.inlineBlameIds = null;
-    }
-  }
-  S.inlineBlameIds = null;
-}
-
-function wireBlameHover(lang) {
-  if (blameHoverWired.has(lang)) return;
-  blameHoverWired.add(lang);
-  monaco.languages.registerHoverProvider(lang, {
-    provideHover: (model, position) => {
-      const entry = currentEntry();
-      if (!entry || entry.model !== model) return null;
-      const rec = blameForLine(entry, position.lineNumber);
-      if (!rec) return null;
-      const when = rec.time ? new Date(rec.time * 1000) : null;
-      const whenText = when ? PB.relativeTime(when.getTime()) : 'unknown time';
-      const lines = [
-        '**' + (rec.author || 'Unknown') + '** · ' + whenText,
-        '`' + rec.hash.slice(0, 8) + '` ' + (rec.text || '').slice(0, 120)
-      ];
-      return { contents: lines.map((value) => ({ value })) };
-    }
-  });
-}
-
-/* ---------------- debugging (DAP) ---------------- */
-
-const DEBUG_PRESETS = [
-  {
-    id: 'python-debugpy',
-    label: 'Python (debugpy adapter)',
-    command: 'python',
-    args: '-m debugpy.adapter',
-    launch: { request: 'launch', program: '${program}', cwd: '${cwd}', console: 'internalConsole', justMyCode: false, stopOnEntry: false }
-  },
-  {
-    id: 'node-js-debug',
-    label: 'Node.js (js-debug adapter — npm i @vscode/js-debug)',
-    command: 'node',
-    args: '${jsDebugPath}/src/debugServerMain.js',
-    launch: { type: 'pwa-node', request: 'launch', name: 'PeaBox Debug', program: '${program}', cwd: '${cwd}', console: 'internalConsole', stopOnEntry: false }
-  },
-  {
-    id: 'custom',
-    label: 'Custom adapter…',
-    command: '',
-    args: '',
-    launch: { request: 'launch', program: '${program}', cwd: '${cwd}', stopOnEntry: false }
-  }
-];
-
-async function startDebugFlow() {
-  if (!S.root) { toast('Open a folder first.', 'warn'); return; }
-  if (S.debug) { toast('A debug session is already running. Stop it first.', 'warn', 3000); return; }
-  const entry = currentEntry();
-  const body = el('div');
-  const presetLabel = el('label', 'modal-note', 'Adapter');
-  const presetSelect = el('select', 'modal-input');
-  for (const preset of DEBUG_PRESETS) {
-    const opt = el('option', null, preset.label);
-    opt.value = preset.id;
-    presetSelect.appendChild(opt);
-  }
-  const programLabel = el('label', 'modal-note', 'Program to debug');
-  const programInput = el('input', 'modal-input');
-  programInput.type = 'text';
-  programInput.spellcheck = false;
-  if (entry && entry.path) programInput.value = entry.path;
-  const cmdLabel = el('label', 'modal-note', 'Adapter command');
-  const cmdInput = el('input', 'modal-input');
-  cmdInput.type = 'text';
-  cmdInput.value = DEBUG_PRESETS[0].command;
-  const argsLabel = el('label', 'modal-note', 'Adapter arguments (comma separated)');
-  const argsInput = el('input', 'modal-input');
-  argsInput.type = 'text';
-  argsInput.value = DEBUG_PRESETS[0].args;
-  const launchLabel = el('label', 'modal-note', 'Launch configuration (JSON)');
-  const launchInput = el('textarea', 'modal-input');
-  launchInput.rows = 6;
-  launchInput.spellcheck = false;
-  const syncPreset = () => {
-    const preset = DEBUG_PRESETS.find((p) => p.id === presetSelect.value) || DEBUG_PRESETS[0];
-    cmdInput.value = preset.command;
-    argsInput.value = preset.args;
-    const launch = Object.assign({}, preset.launch, { program: programInput.value || '', cwd: S.root });
-    launchInput.value = JSON.stringify(launch, null, 2);
-  };
-  presetSelect.onchange = syncPreset;
-  programInput.addEventListener('change', syncPreset);
-  syncPreset();
-  body.append(presetLabel, presetSelect, programLabel, programInput, cmdLabel, cmdInput, argsLabel, argsInput, launchLabel, launchInput);
-
-  const answer = await showModal({
-    title: 'Start Debugging',
-    body,
-    actions: [{ label: 'Cancel', value: null }, { label: 'Start', value: 'start', class: 'primary' }]
-  });
-  if (answer !== 'start') return;
-  let launch;
-  try { launch = JSON.parse(launchInput.value || '{}'); }
-  catch (err) { toast('Launch configuration is not valid JSON: ' + err.message, 'error', 6000); return; }
-  const command = cmdInput.value.trim();
-  if (!command) { toast('Adapter command is required.', 'warn'); return; }
-  const args = argsInput.value.split(',').map((x) => x.trim()).filter(Boolean);
-  await startDebugSession({ command, args, launch, adapterId: presetSelect.value });
-}
-
-async function startDebugSession(config) {
-  debugLogClear();
-  debugLog('Starting adapter: ' + config.command + ' ' + (config.args || []).join(' '));
-  let res;
-  try { res = await api.dap.start({ id: 'peabox-debug', command: config.command, args: config.args, cwd: S.root }); }
-  catch (err) { toast('Could not start adapter: ' + err.message, 'error', 6000); return false; }
-  if (!res || !res.ok) { toast((res && res.error) || 'Adapter failed to start.', 'error', 6000); return false; }
-
-  const session = {
-    id: res.id,
-    threadId: null,
-    frames: [],
-    stoppedLocation: null
-  };
-  S.debug = session;
-  debugState('starting…');
-
-  const initialized = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Adapter did not initialize within 10s.')), 10000);
-    debugInitializedResolve = () => { clearTimeout(timer); resolve(); };
-    debugInitializedReject = (err) => { clearTimeout(timer); reject(err); };
-  });
-
-  try {
-    await api.dap.request({ id: session.id, method: 'initialize', params: {
-      adapterID: config.adapterId || 'peabox',
-      pathFormat: 'path',
-      linesStartAt1: true,
-      columnsStartAt1: true,
-      supportsVariableType: true,
-      supportsVariablePaging: false,
-      supportsRunInTerminalRequest: false,
-      locale: 'en'
-    } });
-    sendBreakpointsToAdapter();
-    await initialized;
-    await api.dap.request({ id: session.id, method: 'launch', params: config.launch || {} });
-    await api.dap.request({ id: session.id, method: 'configurationDone', params: {} });
-    debugState('running');
-    debugLog('Session started.');
-    showPanel('debugPane');
-    toast('Debug session started.', 'success', 2200);
-    updateDebugToolbar();
-    return true;
-  } catch (err) {
-    toast('Debug startup failed: ' + err.message, 'error', 7000);
-    debugLog('Startup failed: ' + err.message);
-    await stopDebugSession(true);
-    return false;
-  }
-}
-
-let debugInitializedResolve = null;
-let debugInitializedReject = null;
-
-async function stopDebugSession(silent) {
-  const session = S.debug;
-  clearPausedHighlight();
-  S.debug = null;
-  if (!session) return;
-  try { await api.dap.stop({ id: session.id }); } catch { /* already gone */ }
-  if (!silent) { debugState(''); toast('Debug session ended.', 'info', 1800); }
-  debugState('');
-  updateDebugToolbar();
-}
-
-async function debugCommand(method, params) {
-  const session = S.debug;
-  if (!session) { toast('No debug session running.', 'warn', 2000); return; }
-  try {
-    const res = await api.dap.request({ id: session.id, method, params: params || {} });
-    if (!res || !res.ok) { toast((res && res.error) || (method + ' failed.'), 'error', 4000); }
-  } catch (err) { toast(err.message, 'error', 4000); }
-}
-
-async function debugContinue() { if (S.debug) await debugCommand('continue', { threadId: S.debug.threadId || 0 }); }
-async function debugPause() { if (S.debug) await debugCommand('pause', { threadId: S.debug.threadId || 0 }); }
-async function debugStepOver() { if (S.debug) await debugCommand('next', { threadId: S.debug.threadId || 0 }); }
-async function debugStepIn() { if (S.debug) await debugCommand('stepIn', { threadId: S.debug.threadId || 0 }); }
-async function debugStepOut() { if (S.debug) await debugCommand('stepOut', { threadId: S.debug.threadId || 0 }); }
-
-async function handleDapEvent(evt) {
-  const event = evt && evt.event;
-  const body = evt && evt.body;
-  // Events arrive before S.debug exists for adapterError/adapterExit.
-  if (event === 'adapterError') { debugLog('adapter: ' + ((body && body.text) || '').trim()); return; }
-  if (event === 'adapterExit') { debugLog('adapter exited' + (body && body.code != null ? ' (code ' + body.code + ')' : '') + '.'); if (S.debug) { await stopDebugSession(true); } return; }
-  if (!S.debug) return;
-  switch (event) {
-    case 'initialized':
-      if (debugInitializedResolve) { const fn = debugInitializedResolve; debugInitializedResolve = null; fn(); }
-      break;
-    case 'process':
-      debugLog('process: ' + ((body && body.name) || ''));
-      break;
-    case 'output':
-      debugLog(((body && body.output) || '').replace(/\n$/, ''));
-      break;
-    case 'breakpoint':
-      // Adapter may adjust breakpoint lines; accept the verified line.
-      if (body && body.breakpoint && body.breakpoint.verified && body.breakpoint.line) {
-        debugLog('breakpoint verified at line ' + body.breakpoint.line);
-      }
-      break;
-    case 'stopped': {
-      debugState('paused' + (body && body.reason ? ' (' + body.reason + ')' : ''));
-      const threadId = body && body.threadId ? body.threadId : null;
-      await refreshDebugStopped(threadId);
-      break;
-    }
-    case 'continued':
-      debugState('running');
-      clearPausedHighlight();
-      break;
-    case 'exited':
-      debugLog('program exited (code ' + ((body && body.exitCode) != null ? body.exitCode : '?') + ').');
-      break;
-    case 'terminated':
-      await stopDebugSession(true);
-      break;
-    default:
-      break;
-  }
-}
-
-async function refreshDebugStopped(threadId) {
-  const session = S.debug;
-  if (!session) return;
-  try {
-    if (threadId) session.threadId = threadId;
-    const threadsRes = await api.dap.request({ id: session.id, method: 'threads', params: {} });
-    const threads = (threadsRes && threadsRes.ok && threadsRes.result && threadsRes.result.threads) || [];
-    if (!session.threadId && threads.length) session.threadId = threads[0].id;
-    const stackRes = await api.dap.request({ id: session.id, method: 'stackTrace', params: { threadId: session.threadId || (threads[0] && threads[0].id) || 0, levels: 20 } });
-    const frames = (stackRes && stackRes.ok && stackRes.result && stackRes.result.stackFrames) || [];
-    session.frames = frames;
-    renderDebugStack(frames);
-    if (frames.length) {
-      const top = frames[0];
-      if (top.source && top.source.path) {
-        await openFile(top.source.path, top.line, top.column || 1);
-        highlightPausedLine(top.source.path, top.line);
-      }
-    }
-    const topFrame = frames[0];
-    if (topFrame) await refreshDebugVariables(topFrame.id);
-    showPanel('debugPane');
-  } catch (err) {
-    debugLog('Could not refresh stack: ' + err.message);
-  }
-}
-
-async function refreshDebugVariables(frameId) {
-  const session = S.debug;
-  if (!session) return;
-  const host = $('debugVariables');
-  host.replaceChildren();
-  try {
-    const scopesRes = await api.dap.request({ id: session.id, method: 'scopes', params: { frameId } });
-    const scopes = (scopesRes && scopesRes.ok && scopesRes.result && scopesRes.result.scopes) || [];
-    for (const scope of scopes.slice(0, 6)) {
-      const scopeRow = el('div', 'debug-scope', scope.name);
-      host.appendChild(scopeRow);
-      const varsRes = await api.dap.request({ id: session.id, method: 'variables', params: { variablesReference: scope.variablesReference, start: 0, count: 80 } });
-      const vars = (varsRes && varsRes.ok && varsRes.result && varsRes.result.variables) || [];
-      for (const v of vars) host.appendChild(debugVariableRow(v, 1));
-    }
-    if (!scopes.length) host.appendChild(el('div', 'debug-empty', 'No variables in scope.'));
-  } catch (err) {
-    host.replaceChildren(el('div', 'debug-empty', err.message));
-  }
-}
-
-function debugVariableRow(variable, depth) {
-  const row = el('div', 'debug-var');
-  row.style.paddingLeft = (depth * 14) + 'px';
-  const name = el('span', 'debug-var-name', variable.name);
-  const value = el('span', 'debug-var-value', variable.value || '');
-  row.append(name, value);
-  row.title = variable.value || '';
-  if (variable.variablesReference > 0 && depth < 4) {
-    row.appendChild(el('span', 'debug-var-expand', '▸'));
-    row.classList.add('expandable');
-    let expanded = false;
-    row.onclick = async () => {
-      if (expanded) return;
-      expanded = true;
-      row.querySelector('.debug-var-expand').textContent = '▾';
-      const session = S.debug;
-      if (!session) return;
-      try {
-        const res = await api.dap.request({ id: session.id, method: 'variables', params: { variablesReference: variable.variablesReference, start: 0, count: 80 } });
-        const vars = (res && res.ok && res.result && res.result.variables) || [];
-        for (const v of vars) row.parentNode.insertBefore(debugVariableRow(v, depth + 1), row.nextSibling);
-        if (!vars.length) row.parentNode.insertBefore(el('div', 'debug-empty', '(empty)'), row.nextSibling);
-      } catch (err) { debugLog('variables: ' + err.message); }
-    };
-  }
-  return row;
-}
-
-function renderDebugStack(frames) {
-  const host = $('debugStack');
-  host.replaceChildren();
-  if (!frames || !frames.length) { host.appendChild(el('div', 'debug-empty', 'No frames.')); return; }
-  frames.forEach((frame, index) => {
-    const row = el('div', 'debug-frame' + (index === 0 ? ' top' : ''));
-    const name = el('div', 'debug-frame-name', frame.name || '(anonymous)');
-    const loc = el('div', 'debug-frame-loc', (frame.source && frame.source.name ? frame.source.name + ':' : '') + frame.line);
-    row.append(name, loc);
-    row.onclick = async () => {
-      if (frame.source && frame.source.path) {
-        await openFile(frame.source.path, frame.line, frame.column || 1);
-        highlightPausedLine(frame.source.path, frame.line);
-      }
-    };
-    host.appendChild(row);
-  });
-}
-
-/* ---------------- breakpoints ---------------- */
-
-function breakpointKey(path) {
-  return PB.normalizePath(path || '').toLowerCase();
-}
-
-function toggleBreakpoint(path, line) {
-  const key = breakpointKey(path);
-  const lines = S.breakpoints.get(key) || [];
-  const index = lines.indexOf(line);
-  if (index >= 0) lines.splice(index, 1);
-  else { lines.push(line); lines.sort((a, b) => a - b); }
-  S.breakpoints.set(key, lines);
-  renderBreakpoints();
-  if (S.debug) sendBreakpointsToAdapter();
-  return index < 0;
-}
-
-function renderBreakpoints() {
-  for (const entry of S.models.values()) {
-    if (entry.virtual || !entry.path) continue;
-    applyBreakpointDecorations(entry);
-  }
-}
-
-function applyBreakpointDecorations(entry) {
-  if (!entry || !entry.model) return;
-  const key = breakpointKey(entry.path);
-  const lines = S.breakpoints.get(key) || [];
-  const decorations = lines.map((line) => ({
-    range: new monaco.Range(line, 1, line, 1),
-    options: {
-      isWholeLine: false,
-      glyphMarginClassName: 'peabox-breakpoint',
-      stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-      overviewRuler: { color: 'rgba(229,83,75,0.8)', position: monaco.editor.OverviewRulerLane.Right }
-    }
-  }));
-  const old = entry.bpIds || [];
-  try { entry.bpIds = entry.model.deltaDecorations(old, decorations); } catch { entry.bpIds = []; }
-}
-
-async function sendBreakpointsToAdapter() {
-  const session = S.debug;
-  if (!session) return;
-  for (const [key, lines] of S.breakpoints) {
-    if (!lines.length) continue;
-    const entry = Array.from(S.models.values()).find((e) => e.path && breakpointKey(e.path) === key);
-    const path = entry ? entry.path : key;
-    try {
-      await api.dap.request({ id: session.id, method: 'setBreakpoints', params: {
-        source: { path, name: PB.basename(path) },
-        breakpoints: lines.map((line) => ({ line })),
-        sourceModified: false
-      } });
-    } catch (err) { debugLog('breakpoints: ' + err.message); }
-  }
-}
-
-function highlightPausedLine(path, line) {
-  clearPausedHighlight();
-  const entry = S.models.get(path) || Array.from(S.models.values()).find((e) => e.path && breakpointKey(e.path) === breakpointKey(path));
-  if (!entry || !S.editor || S.editor.getModel() !== entry.model) return;
-  entry.pausedIds = entry.model.deltaDecorations([], [{
-    range: new monaco.Range(line, 1, line, 1),
-    options: {
-      isWholeLine: true,
-      className: 'peabox-paused-line',
-      linesDecorationsClassName: 'peabox-paused-arrow',
-      overviewRuler: { color: 'rgba(229,175,58,0.9)', position: monaco.editor.OverviewRulerLane.Center }
-    }
-  }]);
-}
-
-function clearPausedHighlight() {
-  for (const entry of S.models.values()) {
-    if (entry.pausedIds && entry.model) {
-      try { entry.model.deltaDecorations(entry.pausedIds, []); } catch { /* ignore */ }
-      entry.pausedIds = null;
-    }
-  }
-}
-
-/* ---------------- debug pane UI ---------------- */
-
-function debugState(text) {
-  $('debugState').textContent = text || '';
-}
-
-function debugLogClear() {
-  $('debugLog').textContent = '';
-}
-
-function debugLog(message) {
-  const host = $('debugLog');
-  host.textContent += (host.textContent ? '\n' : '') + message;
-  host.scrollTop = host.scrollHeight;
-}
-
-function updateDebugToolbar() {
-  const active = !!S.debug;
-  ['debugContinue', 'debugPause', 'debugStepOver', 'debugStepIn', 'debugStepOut'].forEach((id) => {
-    $(id).disabled = !active;
-  });
-  $('debugStop').disabled = !active;
-  if (!active) {
-    $('debugStack').replaceChildren(el('div', 'debug-empty', 'No active session.'));
-    $('debugVariables').replaceChildren(el('div', 'debug-empty', 'No active session.'));
-  }
-}
-
-function wireDebugUi() {
-  $('debugContinue').onclick = () => debugContinue();
-  $('debugPause').onclick = () => debugPause();
-  $('debugStepOver').onclick = () => debugStepOver();
-  $('debugStepIn').onclick = () => debugStepIn();
-  $('debugStepOut').onclick = () => debugStepOut();
-  $('debugStop').onclick = () => stopDebugSession();
-  updateDebugToolbar();
-  api.on.dapEvent((evt) => { handleDapEvent(evt).catch(() => {}); });
-}
-
-function renderGitNoRepo(message) {
-  $('gitSummary').textContent = message;
-  $('gitChanges').replaceChildren(el('div', 'git-empty', message));
-  $('gitBranch').replaceChildren();
-  $('gitStatus').classList.add('hidden');
-  S.gitFiles = {};
-  updateGitTreeBadges();
-}
-
-function renderGit(st) {
-  const host = $('gitChanges');
-  host.replaceChildren();
-  if (!st.repo) { renderGitNoRepo(st.text || 'Not a Git repository.'); return; }
-  applyGitFiles(st);
-  const changes = st.changes || [];
-  $('gitSummary').textContent = st.branch + ' · ' + (changes.length ? changes.length + ' change' + (changes.length === 1 ? '' : 's') : 'working tree clean');
-  const gs = $('gitStatus');
-  gs.classList.remove('hidden');
-  gs.textContent = '⎇ ' + st.branch + (changes.length ? ' · ' + changes.length : '');
-  if (!changes.length) {
-    host.appendChild(el('div', 'git-empty', 'No changes. Working tree is clean.'));
-    return;
-  }
-  const staged = changes.filter((c) => c.staged);
-  const unstaged = changes.filter((c) => !c.staged);
-  if (staged.length) {
-    host.appendChild(el('div', 'git-section-title', 'Staged Changes · ' + staged.length));
-    staged.forEach((c) => host.appendChild(gitRow(c, true)));
-  }
-  if (unstaged.length) {
-    host.appendChild(el('div', 'git-section-title', 'Changes · ' + unstaged.length));
-    unstaged.forEach((c) => host.appendChild(gitRow(c, false)));
-  }
-}
-
-function gitRow(change, staged) {
-  const row = el('div', 'git-change');
-  const code = el('span', 'git-code' + (staged ? ' staged' : ''), (change.x + change.y).replace(/ /g, '·'));
-  code.title = (staged ? 'Staged' : 'Unstaged') + ' (' + change.x + change.y + ')';
-  const file = el('span', 'git-path', change.path + (change.origPath ? ' ← ' + change.origPath : ''));
-  file.title = change.path;
-  file.onclick = () => openDiff(change, staged);
-  row.append(code, file);
-
-  const actions = el('div', 'git-actions');
-  actions.appendChild(gitAction('diff', 'Show diff', () => openDiff(change, staged)));
-  actions.appendChild(gitAction('list', 'Show hunks', () => openHunkDiff(change, staged)));
-  actions.appendChild(gitAction('history', 'Show history', () => openFileHistory(change.path)));
-  actions.appendChild(gitAction('blame', 'Show blame', () => openFileBlame(change.path)));
-  if (staged) actions.appendChild(gitAction('close', 'Unstage', () => gitSimple('unstage', change, 'Unstaged')));
-  else if (change.untracked) actions.appendChild(gitAction('plus', 'Stage', () => gitSimple('stage', change, 'Staged')));
-  else {
-    actions.appendChild(gitAction('plus', 'Stage', () => gitSimple('stage', change, 'Staged')));
-    actions.appendChild(gitAction('trash', 'Discard changes', () => discardChange(change)));
-  }
-  row.appendChild(actions);
-  return row;
-}
-
-function gitAction(iconName, title, run) {
-  const b = el('button', 'mini-btn');
-  b.appendChild(icon(iconName));
-  b.title = title;
-  b.setAttribute('aria-label', title);
-  b.onclick = (e) => { e.stopPropagation(); run(); };
-  return b;
-}
-
-async function gitSimple(action, change, label) {
-  if (!S.root) return;
-  try {
-    await api.git[action]({ cwd: S.root, file: change.path });
-    toast(label + ': ' + change.path, 'success', 1500);
-    await refreshGit();
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function discardChange(change) {
-  const answer = await modalChoice(
-    'Discard changes?',
-    'Discard all changes in "' + change.path + '"? This cannot be undone.',
-    [{ label: 'Cancel', value: null }, { label: 'Discard', value: 'yes', class: 'danger' }]
-  );
-  if (answer !== 'yes') return;
-  try {
-    await api.git.discard({ cwd: S.root, file: change.path });
-    toast('Discarded changes in ' + change.path, 'success', 1800);
-    await refreshGit();
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function openDiff(change, staged) {
-  if (!S.root) return;
-  try {
-    const res = await api.git.diff({ cwd: S.root, file: change.path, staged });
-    const header = '# ' + change.path + ' · ' + (staged ? 'staged' : 'working tree') + '\n\n';
-    openVirtual('Δ ' + PB.basename(change.path) + (staged ? ' (staged)' : ''), header + (res.stdout || '(no diff available)'));
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-/* ---------------- per-hunk staging UI ---------------- */
-
-async function openHunkDiff(change, staged) {
-  if (!S.root) return;
-  try {
-    const res = await api.git.diff({ cwd: S.root, file: change.path, staged });
-    const hunks = PB.parseGitHunks(res.stdout || '');
-    if (!hunks.length) { toast('No hunks in this diff', 'info', 1500); return; }
-    const body = el('div', 'hunk-modal-body');
-    for (const h of hunks) {
-      const card = el('div', 'hunk-card');
-      const meta = el('div', 'hunk-meta');
-      meta.textContent = 'L' + h.newStart + ' · +' + h.addedCount + ' −' + h.removedCount + ' · ' + PB.basename(change.path);
-      card.appendChild(meta);
-      const code = el('pre', 'hunk-code');
-      code.textContent = h.raw;
-      card.appendChild(code);
-      const btn = el('button', 'mini-btn');
-      btn.textContent = staged ? 'Unstage hunk' : 'Stage hunk';
-      btn.onclick = async () => {
-        const patch = PB.buildHunkPatch(h);
-        try {
-          const action = staged ? 'unstageHunk' : 'stageHunk';
-          const r = await api.git[action]({ cwd: S.root, patch });
-          if (r && r.ok) { toast((staged ? 'Unstaged' : 'Staged') + ' hunk in ' + PB.basename(change.path), 'success', 1500); }
-          else { toast(r && r.text ? r.text : 'Hunk action failed', 'error'); }
-          await refreshGit();
-        } catch (err) { toast(err.message, 'error'); }
-      };
-      card.appendChild(btn);
-      body.appendChild(card);
-    }
-    await showModal({
-      title: 'Hunks · ' + PB.basename(change.path) + (staged ? ' (staged)' : ''),
-      body,
-      actions: [{ label: 'Close', value: null }]
-    });
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-/* ---------------- history / blame UI ---------------- */
-
-async function openFileHistory(path) {
-  if (!S.root) return;
-  try {
-    const res = await api.git.log({ cwd: S.root, file: path });
-    if (!res || !res.ok) { toast(res && res.text ? res.text : 'Failed to fetch history', 'error'); return; }
-    const commits = PB.parseGitLog(res.stdout || '');
-    const body = el('div', 'history-modal-body');
-    body.replaceChildren();
-
-    if (!commits.length) {
-      body.appendChild(el('div', 'no-commits', 'No commit history for this file.'));
-    } else {
-      commits.forEach((c, i) => {
-        const card = el('div', 'history-card');
-        const meta = el('div', 'history-meta');
-        meta.textContent = `${c.shortHash} ${c.date} ${c.subject}`;
-        card.appendChild(meta);
-
-        const diffBtn = el('button', 'mini-btn');
-        diffBtn.textContent = 'Diff';
-        diffBtn.onclick = async () => {
-          const showRes = await api.git.show({ cwd: S.root, hash: c.hash, file: path });
-          if (showRes && showRes.ok) {
-            await openVirtual(`📄 ${c.shortHash} ${PB.basename(path)} (${c.subject})`);
-            openVirtual(showRes.stdout || '(no diff)');
-          } else {
-            toast(showRes && showRes.text ? showRes.text : 'Failed to show diff', 'error');
-          }
-        };
-        card.appendChild(diffBtn);
-
-        body.appendChild(card);
-      });
-    }
-
-    await showModal({
-      title: 'History · ' + PB.basename(path),
-      body,
-      actions: [{ label: 'Close', value: null }]
-    });
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function openFileBlame(path) {
-  if (!S.root) return;
-  try {
-    const res = await api.git.blame({ cwd: S.root, file: path });
-    if (!res || !res.ok) { toast(res && res.text ? res.text : 'Failed to fetch blame', 'error'); return; }
-    const records = PB.parseGitBlame(res.stdout || '');
-    const body = el('div', 'blame-modal-body');
-    body.replaceChildren();
-
-    if (!records.length) {
-      body.appendChild(el('div', 'no-blame', 'No blame information available.'));
-      return;
-    }
-
-    records.forEach(record => {
-      const card = el('div', 'blame-card');
-      const meta = el('div', 'blame-meta');
-      meta.textContent = `L${record.line} (${record.hash.slice(0, 7)})`;
-      card.appendChild(meta);
-
-      const text = el('pre', 'blame-text');
-      text.textContent = record.text;
-      card.appendChild(text);
-
-      const info = el('div', 'blame-info');
-      info.textContent = `${record.author} <${record.authorMail}>`;
-      card.appendChild(info);
-
-      body.appendChild(card);
-    });
-
-    await showModal({
-      title: 'Blame · ' + PB.basename(path),
-      body,
-      actions: [{ label: 'Close', value: null }]
-    });
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function refreshBranches() {
-  if (!S.root) return;
-  try {
-    const res = await api.git.branches(S.root);
-    const select = $('gitBranch');
-    select.replaceChildren();
-    const branches = res.branches.length ? res.branches : [res.current || 'HEAD'];
-    for (const branch of branches) {
-      const opt = el('option', null, branch);
-      opt.value = branch;
-      opt.selected = branch === res.current;
-      select.appendChild(opt);
-    }
-  } catch { /* not a repo */ }
-}
-
-function validateBranchName(value) {
-  const name = String(value || '').trim();
-  if (!name) return { ok: false, error: 'Branch name is required.' };
-  if (/[\s~^:?*\[\\]/.test(name) || name.indexOf('..') >= 0 || name.startsWith('-') ||
-      name.endsWith('.') || name.endsWith('.lock') || name.indexOf('@{') >= 0 ||
-      name.indexOf('//') >= 0 || name === '@') {
-    return { ok: false, error: 'That branch name is not valid.' };
-  }
-  return { ok: true, value: name };
-}
-
-async function switchBranch(branch) {
-  if (!S.root || !branch) return;
-  const dirty = Array.from(S.models.values()).filter((e) => e.dirty && !e.virtual);
-  if (dirty.length) {
-    const answer = await modalChoice('Unsaved changes', 'You have ' + dirty.length + ' unsaved file(s). Switch branch anyway?', [
-      { label: 'Cancel', value: null }, { label: 'Switch', value: 'switch', class: 'primary' }
-    ]);
-    if (answer !== 'switch') { await refreshBranches(); return; }
-  }
-  try {
-    const res = await api.git.switchBranch({ cwd: S.root, branch });
-    toast(res.ok ? 'Switched to ' + branch : (res.text || 'Could not switch branch'), res.ok ? 'success' : 'error', 4000);
-    await refreshGit();
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function createBranch() {
-  if (!S.root) { toast('Open a folder first.', 'warn'); return; }
-  const value = await modalInput('New Branch', 'Branch name', '', 'Create');
-  if (!value) return;
-  const check = validateBranchName(value);
-  if (!check.ok) { toast(check.error, 'error'); return; }
-  try {
-    const res = await api.git.createBranch({ cwd: S.root, branch: check.value });
-    toast(res.ok ? 'Created branch ' + check.value : (res.text || 'Could not create branch'), res.ok ? 'success' : 'error', 4000);
-    await refreshGit();
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function deleteBranchFlow() {
-  if (!S.root) { toast('Open a folder first.', 'warn'); return; }
-  let branches, current;
-  try {
-    const res = await api.git.branches(S.root);
-    branches = res.branches || [];
-    current = res.current || '';
-  } catch (err) { toast(err.message, 'error'); return; }
-  const candidates = branches.filter((b) => b !== current);
-  if (!candidates.length) { toast('No other branches to delete.', 'info', 2200); return; }
-  const body = el('div');
-  body.appendChild(el('p', null, 'Delete a branch. The current branch (' + current + ') cannot be deleted.'));
-  const list = el('div', 'modal-list');
-  const selected = { value: null };
-  candidates.forEach((branch) => {
-    const item = el('div', 'modal-item');
-    const radio = el('input');
-    radio.type = 'radio';
-    radio.name = 'delete-branch';
-    radio.value = branch;
-    radio.onchange = () => { if (radio.checked) selected.value = branch; };
-    const info = el('div', 'mi-body');
-    info.appendChild(el('div', 'mi-title', branch));
-    item.append(radio, info);
-    item.style.cursor = 'pointer';
-    item.onclick = () => { radio.checked = true; selected.value = branch; };
-    list.appendChild(item);
-  });
-  body.appendChild(list);
-  const answer = await showModal({
-    title: 'Delete Branch',
-    body,
-    actions: [
-      { label: 'Cancel', value: null },
-      { label: 'Delete', value: 'delete' },
-      { label: 'Force Delete', value: 'force' }
-    ]
-  });
-  if (!answer || !selected.value) return;
-  try {
-    const res = await api.git.deleteBranch({ cwd: S.root, branch: selected.value, force: answer === 'force' });
-    const text = (res.text || '').trim();
-    if (res.ok) toast('Deleted branch ' + selected.value + '.', 'success', 3000);
-    else toast(text || 'Could not delete branch (try Force Delete).', 'error', 5000);
-    await refreshGit();
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function amendCommitFlow() {
-  if (!S.root) { toast('Open a folder first.', 'warn'); return; }
-  let lastSubject = '';
-  try {
-    const res = await api.git.log(S.root);
-    const commits = PB.parseGitLog(res.stdout || '');
-    if (commits.length) lastSubject = commits[0].subject || '';
-  } catch { /* unknown */ }
-  const message = await modalInput('Amend Last Commit', 'New commit message', lastSubject, 'Amend',
-    'This rewrites the most recent commit. Only do this if it has not been pushed.');
-  if (!message) return;
-  try {
-    const res = await api.git.commit({ cwd: S.root, message, amend: true });
-    toast(res.ok ? 'Commit amended.' : (res.text || 'Amend failed.'), res.ok ? 'success' : 'error', 5000);
-    await refreshGit();
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function commitChanges() {
-  if (!S.root) { toast('Open a folder first.', 'warn'); return; }
-  const message = $('commitMessage').value.trim();
-  if (!message) { toast('Enter a commit message.', 'warn'); return; }
-  const btn = $('commitBtn');
-  btn.disabled = true;
-  btn.textContent = 'Committing…';
-  try {
-    const res = await api.git.commit({ cwd: S.root, message });
-    const text = res.text || (res.ok ? 'Committed.' : 'Commit failed.');
-    toast(text, res.ok ? 'success' : 'error', 5000);
-    if (res.ok) {
-      $('commitMessage').value = '';
-      S.state.gitMessage = '';
-      persistSoon();
-    }
-    await refreshGit();
-  } catch (err) { toast(err.message, 'error'); }
-  finally { btn.disabled = false; btn.textContent = 'Commit'; }
-}
-
-async function gitBulk(kind) {
-  if (!S.root) { toast('Open a folder first.', 'warn'); return; }
-  try {
-    let res;
-    if (kind === 'stageAll') res = await api.git.stageAll(S.root);
-    else if (kind === 'unstageAll') res = await api.git.unstageAll(S.root);
-    else if (kind === 'pull') res = await api.git.pull(S.root);
-    else if (kind === 'push') res = await api.git.push(S.root);
-    else if (kind === 'stash') res = await api.git.stash(S.root);
-    else if (kind === 'stashPop') res = await api.git.stashPop(S.root);
-    if (!res) return;
-    if (kind === 'pull' || kind === 'push' || kind === 'stash' || kind === 'stashPop') {
-      showOutput('$ git ' + kind + '\n' + (res.text || '') + '\n');
-    }
-    toast(res.ok ? 'Git ' + kind + ' finished.' : (res.text || 'Git ' + kind + ' failed.'), res.ok ? 'success' : 'error', 4500);
-    await refreshGit();
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-/* ---------------- language server (LSP) UI ---------------- */
-
-function lspRow(server) {
-  const row = el('div', 'lsp-row');
-  const name = el('span', 'lsp-name', server.id + ' · ' + server.command);
-  name.title = (server.args || []).join(' ');
-  row.appendChild(name);
-  const state = el('span', 'lsp-state ' + (server.alive ? 'alive' : 'dead'), server.alive ? 'running' : 'stopped');
-  row.appendChild(state);
-  return row;
-}
-
-async function showLspServers() {
-  try {
-    const res = await api.lsp.list();
-    const body = el('div', 'lsp-list');
-    const servers = (res && res.servers) || [];
-    if (!servers.length) body.appendChild(el('div', 'lsp-empty', 'No language servers running.'));
-    for (const s of servers) body.appendChild(lspRow(s));
-    await showModal({ title: 'Language Servers', body, actions: [{ label: 'Close', value: null }] });
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function openLspStart() {
-  const body = el('div', 'lsp-form');
-  body.appendChild(el('div', 'lsp-hint', 'Start a language server that speaks LSP over stdio.'));
-  const mkField = (label, placeholder, value) => {
-    const wrap = el('div', 'lsp-field');
-    wrap.appendChild(el('label', 'lsp-label', label));
-    const input = el('input', 'lsp-input');
-    input.placeholder = placeholder;
-    input.value = value || '';
-    wrap.appendChild(input);
-    return wrap;
-  };
-  const idField = mkField('Server id', 'e.g. ts-lsp');
-  const cmdField = mkField('Command', 'e.g. typescript-language-server --stdio');
-  const argsField = mkField('Args (comma separated)', 'e.g. --stdio', '');
-  body.append(idField, cmdField, argsField);
-  const res = await showModal({
-    title: 'Start Language Server',
-    body,
-    actions: [{ label: 'Start', value: true, class: 'primary' }, { label: 'Cancel', value: null }]
-  });
-  if (!res) return;
-  const id = idField.querySelector('input').value.trim();
-  const command = cmdField.querySelector('input').value.trim();
-  const argsRaw = argsField.querySelector('input').value.trim();
-  if (!command) { toast('Command is required.', 'warn'); return; }
-  const args = argsRaw ? argsRaw.split(',').map((x) => x.trim()).filter(Boolean) : [];
-  try {
-    const start = await api.lsp.start({ id: id || undefined, command, args, cwd: S.root || undefined });
-    if (start && start.ok) {
-      toast('Language server ' + (start.alreadyRunning ? 'already running' : 'started') + ': ' + start.id, 'success', 2500);
-    } else {
-      toast((start && start.error) || 'Failed to start language server.', 'error', 4000);
-    }
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function wireLspToEditor() {
-  const entry = currentEntry();
-  const editor = S.editor;
-  if (!entry || !editor || !editor.getModel()) { toast('Open a file first.', 'warn'); return; }
-  const model = editor.getModel();
-  const lang = model.getLanguageId();
-  try {
-    const res = await api.lsp.list();
-    const servers = (res && res.servers) || [];
-    const alive = servers.filter((s) => s.alive);
-    if (!alive.length) { toast('No running language servers.', 'warn'); return; }
-    const server = alive[0];
-    const caps = server.capabilities || {};
-    const lsp = api.lsp;
-    // Wire completion provider if supported.
-    if (PB.lspMethodCapable(caps, 'textDocument/completion')) {
-      monaco.languages.registerCompletionItemProvider(lang, {
-        provideCompletionItems: async (model, position) => {
-          const pos = PB.monacoPositionToLSP({ line: position.lineNumber - 1, column: position.column - 1 });
-          const result = await lsp.request({ id: server.id, method: 'textDocument/completion', params: {
-            textDocument: { uri: model.uri.toString() }, position: pos
-          } });
-          if (!result || !result.ok || !result.result) return { suggestions: [] };
-          const items = (result.result.items || result.result).map(PB.toMonacoCompletionItem).filter(Boolean);
-          return { suggestions: items };
-        }
-      });
-    }
-    // Wire hover provider if supported.
-    if (PB.lspMethodCapable(caps, 'textDocument/hover')) {
-      monaco.languages.registerHoverProvider(lang, {
-        provideHover: async (model, position) => {
-          const pos = PB.monacoPositionToLSP({ line: position.lineNumber - 1, column: position.column - 1 });
-          const result = await lsp.request({ id: server.id, method: 'textDocument/hover', params: {
-            textDocument: { uri: model.uri.toString() }, position: pos
-          } });
-          if (!result || !result.ok || !result.result) return null;
-          return PB.toMonacoHover(result.result);
-        }
-      });
-    }
-    // Wire signature help if supported.
-    if (PB.lspMethodCapable(caps, 'textDocument/signatureHelp')) {
-      monaco.languages.registerSignatureHelpProvider(lang, {
-        provideSignatureHelp: async (model, position) => {
-          const pos = PB.monacoPositionToLSP({ line: position.lineNumber - 1, column: position.column - 1 });
-          const result = await lsp.request({ id: server.id, method: 'textDocument/signatureHelp', params: {
-            textDocument: { uri: model.uri.toString() }, position: pos
-          } });
-          if (!result || !result.ok || !result.result) return null;
-          return PB.toMonacoSignatureHelp(result.result);
-        }
-      });
-    }
-    // Wire code actions if supported.
-    if (PB.lspMethodCapable(caps, 'textDocument/codeAction')) {
-      monaco.languages.registerCodeActionProvider(lang, {
-        provideCodeActions: async (model, range) => {
-          const pos = PB.monacoPositionToLSP({ line: range.start.lineNumber - 1, column: range.start.column - 1 });
-          const endPos = PB.monacoPositionToLSP({ line: range.end.lineNumber - 1, column: range.end.column - 1 });
-          const result = await lsp.request({ id: server.id, method: 'textDocument/codeAction', params: {
-            textDocument: { uri: model.uri.toString() },
-            range: { start: pos, end: endPos },
-            context: { diagnostics: [] }
-          } });
-          if (!result || !result.ok || !result.result) return { actions: [] };
-          return { actions: (result.result || []).map((a) => ({
-            title: a.title,
-            kind: a.kind,
-            edit: a.edit ? { edits: [] } : undefined
-          })) };
-        }
-      });
-    }
-    // Wire inlay hints if supported.
-    if (PB.lspMethodCapable(caps, 'textDocument/inlayHint') && typeof monaco.languages.registerInlayHintsProvider === 'function') {
-      monaco.languages.registerInlayHintsProvider(lang, {
-        provideInlayHints: async (model, range) => {
-          const start = PB.monacoPositionToLSP({ line: range.start.lineNumber - 1, column: range.start.column - 1 });
-          const end = PB.monacoPositionToLSP({ line: range.end.lineNumber - 1, column: range.end.column - 1 });
-          const result = await lsp.request({ id: server.id, method: 'textDocument/inlayHint', params: {
-            textDocument: { uri: model.uri.toString() },
-            range: { start: start, end: end }
-          } });
-          if (!result || !result.ok || !result.result) return { hints: [], dispose: () => {} };
-          const hints = (result.result || []).map((h) => ({
-            position: { lineNumber: (h.position.line || 0) + 1, column: (h.position.character || 0) + 1 },
-            label: typeof h.label === 'string' ? h.label : (h.label || []).map((l) => l.value || '').join(''),
-            kind: h.kind === 1 ? 1 : 2,
-            paddingLeft: !!h.paddingLeft,
-            paddingRight: !!h.paddingRight
-          }));
-          return { hints, dispose: () => {} };
-        }
-      });
-    }
-    toast('Wired LSP (' + server.id + ') for ' + lang + '.', 'success', 2500);
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-/* ---------------- LSP navigation commands ---------------- */
-
-async function activeLspServer() {
-  const entry = currentEntry();
-  if (!entry || entry.virtual) return null;
-  try {
-    const res = await api.lsp.list();
-    const servers = (res && res.servers) || [];
-    return servers.find((s) => s.alive) || null;
-  } catch { return null; }
-}
-
-function currentLspParams(model) {
-  const entry = currentEntry();
-  const pos = S.editor.getPosition();
-  return {
-    entry,
-    uri: model.uri.toString(),
-    position: { line: Math.max(0, pos.lineNumber - 1), character: Math.max(0, pos.column - 1) }
-  };
-}
-
-function openLspLocation(loc) {
-  if (!loc) return;
-  const uri = String(loc.uri || '');
-  if (!uri.startsWith('file://')) return;
-  const filePath = decodeURIComponent(uri.replace(/^file:\/\//, '').replace(/^\/([A-Za-z]:)/, '$1'));
-  const line = ((loc.range && loc.range.start && loc.range.start.line) || 0) + 1;
-  const col = ((loc.range && loc.range.start && loc.range.start.character) || 0) + 1;
-  openFile(filePath, line, col);
-}
-
-async function goToDefinition() {
-  const entry = currentEntry();
-  if (!entry || !S.editor || !S.editor.getModel()) { toast('Open a file first.', 'warn'); return; }
-  const server = await activeLspServer();
-  if (!server) { toast('No running language server. Start one from the palette.', 'warn', 3000); return; }
-  const model = S.editor.getModel();
-  const params = currentLspParams(model);
-  try {
-    const res = await api.lsp.definition({ id: server.id, uri: params.uri, position: params.position });
-    if (!res || !res.ok) { toast((res && res.error) || 'Definition lookup failed.', 'error', 3500); return; }
-    const result = res.result;
-    if (!result) { toast('No definition found.', 'info', 1800); return; }
-    const loc = Array.isArray(result) ? result[0] : result;
-    openLspLocation(loc);
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function findLspReferences() {
-  const entry = currentEntry();
-  if (!entry || !S.editor || !S.editor.getModel()) { toast('Open a file first.', 'warn'); return; }
-  const server = await activeLspServer();
-  if (!server) { toast('No running language server. Start one from the palette.', 'warn', 3000); return; }
-  const model = S.editor.getModel();
-  const params = currentLspParams(model);
-  try {
-    const res = await api.lsp.references({ id: server.id, uri: params.uri, position: params.position });
-    if (!res || !res.ok) { toast((res && res.error) || 'References lookup failed.', 'error', 3500); return; }
-    const refs = res.result || [];
-    if (!refs.length) { toast('No references found.', 'info', 1800); return; }
-    // Show references in the output panel with clickable lines.
-    showPanel('outputPane');
-    $('output').textContent = 'References (' + refs.length + '):\n\n';
-    for (const loc of refs) {
-      $('output').textContent += String(loc.snippet || (loc.uri + ':' + loc.line)) + '\n';
-    }
-    toast(refs.length + ' reference(s) found (see Output panel).', 'info', 3000);
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function renameSymbolLsp() {
-  const entry = currentEntry();
-  if (!entry || !S.editor || !S.editor.getModel()) { toast('Open a file first.', 'warn'); return; }
-  const server = await activeLspServer();
-  if (!server) { toast('No running language server. Start one from the palette.', 'warn', 3000); return; }
-  const model = S.editor.getModel();
-  const params = currentLspParams(model);
-  // Derive the current word as the default name.
-  const pos = S.editor.getPosition();
-  const wordAtPos = model.getWordAtPosition(pos);
-  const defaultName = wordAtPos ? wordAtPos.word : '';
-  const body = el('div');
-  body.appendChild(el('p', null, 'Rename the symbol under the cursor. Changes will be applied across the project.'));
-  const input = el('input', null, defaultName);
-  input.placeholder = 'New name';
-  input.style.cssText = 'width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-2); color: var(--fg); margin-top: 8px;';
-  body.appendChild(input);
-  const result = await showModal({
-    title: 'Rename Symbol',
-    body,
-    actions: [{ label: 'Cancel', value: null }, { label: 'Rename', value: 'ok', class: 'primary' }]
-  });
-  if (result !== 'ok') return;
-  const newName = input.value.trim();
-  if (!newName) { toast('Enter a new name.', 'warn'); return; }
-  try {
-    const res = await api.lsp.rename({ id: server.id, uri: params.uri, position: params.position, newName });
-    if (!res || !res.ok) { toast((res && res.error) || 'Rename failed.', 'error', 4000); return; }
-    const edits = res.result;
-    if (!edits || !edits.changes) { toast('No edits returned by the language server.', 'info', 2500); return; }
-    // Apply changes to open models.
-    let count = 0;
-    for (const [rawUri, changes] of Object.entries(edits.changes)) {
-      const filePath = decodeURIComponent(rawUri.replace(/^file:\/\//, '').replace(/^\/([A-Za-z]:)/, '$1'));
-      const openEntry = S.models.get(filePath);
-      if (openEntry && openEntry.model) {
-        // Sort edits descending by position to keep offsets stable.
-        const sorted = changes.slice().sort((a, b) => {
-          if (b.range.start.line !== a.range.start.line) return b.range.start.line - a.range.start.line;
-          return b.range.start.character - a.range.start.character;
-        });
-        openEntry.model.pushStackElement();
-        for (const edit of sorted) {
-          const range = new monaco.Range(edit.range.start.line + 1, edit.range.start.character + 1, edit.range.end.line + 1, edit.range.end.character + 1);
-          openEntry.model.pushEditOperations([], [{ range, text: edit.newText }], () => null);
-          count++;
-        }
-        openEntry.model.pushStackElement();
-      }
-    }
-    if (count) {
-      toast('Renamed via language server (' + count + ' edit(s) applied).', 'success', 2500);
-    } else {
-      toast('Rename edits returned, but no matching open buffers (open the files first).', 'info', 4000);
-    }
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-/* ---------------- AI: inline completions + chat ---------------- */
-
-let aiInlineWired = new Set();
-let aiDebounceTimer = null;
-
-function initAi() {
-  // Load providers and key status.
-  return api.ai.providers().then((res) => {
-    if (res && Array.isArray(res.providers)) S.ai.providers = res.providers;
-    return api.ai.keyStatus();
-  }).then((res) => {
-    if (res && typeof res === 'object') S.ai.keyStatus = res;
-    S.ai.enabled = !!settings().ai.enabled;
-    S.ai.model = settings().ai.model || '';
-    S.ai.endpoint = settings().ai.endpoint || '';
-  }).catch(() => {});
-}
-
-function hasAiKey(providerId) {
-  // Providers that don't require a key (e.g. Ollama local) are always usable.
-  const list = (S.ai.providers && S.ai.providers.length) ? S.ai.providers : (PB.aiProviders ? PB.aiProviders() : []);
-  const prov = list.find((p) => p.id === providerId);
-  if (prov && prov.needsKey === false) return true;
-  return S.ai.keyStatus && !!S.ai.keyStatus[providerId];
-}
-
-function wireAiCompletion(lang) {
-  if (!monaco || aiInlineWired.has(lang)) return;
-  if (typeof monaco.languages.registerInlineCompletionsProvider !== 'function') return;
-  aiInlineWired.add(lang);
-  monaco.languages.registerInlineCompletionsProvider(lang, {
-    provideInlineCompletions: async (model, position, context, token) => {
-      if (!S.ai || !S.ai.enabled) return { items: [] };
-      const provider = settings().ai.provider;
-      if (!provider || !hasAiKey(provider)) return { items: [] };
-      // Debounce: avoid hammering on every keystroke.
-      if (aiDebounceTimer) clearTimeout(aiDebounceTimer);
-      await new Promise((resolve) => { aiDebounceTimer = setTimeout(resolve, 300); });
-      if (token.isCancellationRequested) return { items: [] };
-      // Grab prefix/suffix.
-      const totalLines = model.getLineCount();
-      const endCol = model.getLineMaxColumn(totalLines);
-      const prefix = model.getValueInRange({
-        startLineNumber: 1, startColumn: 1,
-        endLineNumber: position.lineNumber, endColumn: position.column
-      });
-      const suffix = model.getValueInRange({
-        startLineNumber: position.lineNumber, startColumn: position.column,
-        endLineNumber: totalLines, endColumn: endCol
-      });
-      const language = model.getLanguageId();
-      try {
-        const res = await api.ai.complete({
-          provider: provider,
-          language: language,
-          prefix: prefix.slice(-8000),
-          suffix: suffix.slice(0, 2000)
-        });
-        const text = (res && res.completion) || '';
-        if (!text) return { items: [] };
-        return {
-          items: [{
-            insertText: text,
-            range: {
-              startLineNumber: position.lineNumber,
-              startColumn: position.column,
-              endLineNumber: position.lineNumber,
-              endColumn: position.column
-            }
-          }]
-        };
-      } catch (err) {
-        // Silently ignore inline completion errors.
-        return { items: [] };
-      }
-    },
-    freeInlineCompletions: () => {}
-  });
-}
-
-function wireAiLanguages() {
-  if (!monaco) return;
-  const langs = new Set();
-  try { for (const k of Object.keys(PB.LANGUAGES || {})) langs.add(PB.LANGUAGES[k]); } catch { /* ignore */ }
-  ['plaintext', 'javascript', 'typescript', 'python', 'json', 'html', 'css', 'markdown'].forEach((l) => langs.add(l));
-  for (const lang of langs) wireAiCompletion(lang);
-}
-
-async function triggerAiCompletion() {
-  const entry = currentEntry();
-  if (!entry || !S.editor || !S.editor.getModel()) { toast('Open a file first.', 'warn'); return; }
-  if (!S.ai.enabled) { toast('Enable AI in Settings first.', 'warn'); return; }
-  const provider = settings().ai.provider;
-  if (!provider || !hasAiKey(provider)) { toast('No API key set for ' + provider + '.', 'warn'); return; }
-  sizeEdit();
-  const lang = S.editor.getModel().getLanguageId();
-  wireAiCompletion(lang);
-  try {
-    S.editor.focus();
-    S.editor.trigger('ai', 'editor.action.inlineSuggest.trigger', {});
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function openAiChat() {
-  const s = settings();
-  if (!s.ai.enabled) { toast('Enable AI in Settings first.', 'warn'); return; }
-  const provider = s.ai.provider;
-  if (!provider || !hasAiKey(provider)) { toast('No API key set for ' + provider + '.', 'warn'); return; }
-  const body = el('div', 'ai-chat-modal');
-  const question = el('textarea', 'ai-chat-question');
-  question.placeholder = 'Ask the AI to explain, refactor, or write code…';
-  question.rows = 4;
-  question.spellcheck = false;
-  const contextCheck = el('div', 'inline');
-  const includeCtx = el('input', null, '');
-  includeCtx.type = 'checkbox';
-  includeCtx.checked = true;
-  includeCtx.id = 'aiIncludeContext';
-  contextCheck.append(includeCtx, el('label', null, 'Include current file context'));
-  const response = el('div', 'ai-chat-response');
-  response.textContent = 'Ask a question to get started.';
-  body.append(question, contextCheck, response);
-  await showModal({
-    title: 'AI Chat',
-    body,
-    actions: [{ label: 'Close', value: null }],
-    onReady: ({ finish, body, footer }) => {
-      const sendBtn = el('button', 'primary', 'Send');
-      sendBtn.style.marginTop = '8px';
-      footer.appendChild(sendBtn);
-      const send = async () => {
-        const q = question.value.trim();
-        if (!q) return;
-        sendBtn.disabled = true;
-        sendBtn.textContent = 'Thinking…';
-        response.textContent = '';
-        let ctx = '';
-        if (includeCtx.checked) {
-          const entry = currentEntry();
-          if (entry && entry.model) ctx = entry.model.getValue().slice(0, 12000);
-        }
-        try {
-          const res = await api.ai.chat({ provider: provider, question: q, context: ctx });
-          response.textContent = (res && res.text) || '';
-        } catch (err) {
-          response.textContent = 'Error: ' + err.message;
-        } finally {
-          sendBtn.disabled = false;
-          sendBtn.textContent = 'Send';
-        }
-      };
-      sendBtn.onclick = send;
-      question.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
-      });
-      question.focus();
-    }
-  });
-}
-
-async function openAiSettings() {
-  const s = settings();
-  const body = el('div', 'ai-settings-body');
-  // Enable AI
-  const aiEnabled = checkbox(s.ai.enabled);
-  body.appendChild(settingsRow('Enable AI', 'Turn on AI-powered completions and chat.', aiEnabled));
-  // Provider list
-  const providers = S.ai.providers.length ? S.ai.providers : (PB.aiProviders ? PB.aiProviders() : []);
-  const providerSelect = selectInput(providers.map((p) => [p.id, p.label]), s.ai.provider);
-  body.appendChild(settingsRow('Provider', 'Choose the AI provider.', providerSelect));
-  // Model
-  const modelInput = textInput(s.ai.model || '', 'text');
-  modelInput.placeholder = 'e.g. gpt-4o-mini, claude-3-5-sonnet-latest';
-  body.appendChild(settingsRow('Model', 'Model name (leave blank for default).', modelInput));
-  // Endpoint override
-  const endpointInput = textInput(s.ai.endpoint || '', 'text');
-  endpointInput.placeholder = 'Optional custom endpoint URL';
-  body.appendChild(settingsRow('Endpoint', 'Override default endpoint (advanced).', endpointInput));
-  body.appendChild(el('hr'));
-  // Per-provider key inputs
-  const keyRows = el('div', 'ai-key-rows');
-  keyRows.appendChild(el('h4', null, 'API Keys'));
-  keyRows.appendChild(el('p', 'desc', 'Keys are stored encrypted locally and never leave this machine.'));
-  for (const prov of providers) {
-    const row = el('div', 'ai-key-row');
-    const label = el('label', null, prov.label + ' (' + prov.id + ')');
-    const status = S.ai.keyStatus && S.ai.keyStatus[prov.id] ? el('span', 'ai-key-status', 'Set (' + S.ai.keyStatus[prov.id] + ')') : el('span', 'ai-key-status empty', 'Not set');
-    const input = el('input', 'ai-key-input');
-    input.type = 'password';
-    input.placeholder = 'Enter API key…';
-    input.value = '';
-    const saveBtn = el('button', 'ai-key-btn', 'Save');
-    const clearBtn = el('button', 'ai-key-btn danger', 'Clear');
-    const testBtn = el('button', 'ai-key-btn', 'Test connection');
-    saveBtn.onclick = async () => {
-      const key = input.value.trim();
-      if (!key) { toast('Enter a key first.', 'warn'); return; }
-      saveBtn.disabled = true;
-      try {
-        const res = await api.ai.setKey({ provider: prov.id, key: key });
-        if (res.ok) {
-          status.textContent = 'Set (' + res.masked + ')';
-          status.className = 'ai-key-status';
-          input.value = '';
-          // Refresh cached key status so the rest of the app sees the key immediately.
-          try {
-            const updated = await api.ai.keyStatus();
-            if (updated && typeof updated === 'object') S.ai.keyStatus = updated;
-          } catch { /* ignore */ }
-          // Saving a key should make that provider active and enable AI, otherwise
-          // requests keep going to the previous (keyless) provider and fail.
-          s.ai.provider = prov.id;
-          s.ai.enabled = true;
-          S.ai.enabled = true;
-          try { providerSelect.value = prov.id; } catch { /* ignore */ }
-          try { aiEnabled.checked = true; } catch { /* ignore */ }
-          persistSoon();
-          toast('Key saved for ' + prov.label + ' — provider set to ' + prov.label, 'success', 2200);
-        } else {
-          toast(res.error || 'Failed to save key.', 'error');
-        }
-      } catch (err) { toast(err.message, 'error'); }
-      finally { saveBtn.disabled = false; }
-    };
-    clearBtn.onclick = async () => {
-      clearBtn.disabled = true;
-      try {
-        const res = await api.ai.setKey({ provider: prov.id, key: '' });
-        if (res.ok) {
-          status.textContent = 'Not set';
-          status.className = 'ai-key-status empty';
-          input.value = '';
-          // Refresh cached key status so the rest of the app sees the key immediately.
-          try {
-            const updated = await api.ai.keyStatus();
-            if (updated && typeof updated === 'object') S.ai.keyStatus = updated;
-          } catch { /* ignore */ }
-          toast('Key cleared for ' + prov.label, 'info', 1600);
-        } else {
-          toast(res.error || 'Failed to clear key.', 'error');
-        }
-      } catch (err) { toast(err.message, 'error'); }
-      finally { clearBtn.disabled = false; }
-    };
-    testBtn.onclick = async () => {
-      testBtn.disabled = true;
-      const oldLabel = testBtn.textContent;
-      testBtn.textContent = 'Testing…';
-      try {
-        const res = await api.ai.diagnose({ provider: prov.id });
-        if (res && res.ok) {
-          testBtn.textContent = '✓ Connected';
-          testBtn.classList.add('ok');
-          toast((res.message || 'Connected') + ' — provider is working.', 'success', 2500);
-        } else {
-          testBtn.textContent = '✗ Failed';
-          testBtn.classList.add('bad');
-          toast(res && res.error ? res.error : 'Connection failed.', 'error', 4500);
-        }
-        setTimeout(() => { testBtn.textContent = oldLabel; testBtn.classList.remove('ok', 'bad'); }, 3500);
-      } catch (err) {
-        testBtn.textContent = '✗ Failed';
-        testBtn.classList.add('bad');
-        toast(err.message, 'error', 4500);
-        setTimeout(() => { testBtn.textContent = oldLabel; testBtn.classList.remove('ok', 'bad'); }, 3500);
-      } finally {
-        testBtn.disabled = false;
-      }
-    };
-    row.append(label, input, saveBtn, clearBtn, testBtn, status);
-    keyRows.appendChild(row);
-  }
-  body.appendChild(keyRows);
-  await showModal({
-    title: 'AI Settings',
-    body,
-    actions: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', class: 'primary' }]
-  });
-  // Apply AI settings to settings object
-  s.ai.enabled = aiEnabled.checked;
-  s.ai.provider = providerSelect.value;
-  s.ai.model = modelInput.value.trim();
-  s.ai.endpoint = endpointInput.value.trim();
-  S.ai.enabled = aiEnabled.checked;   // ✅ Keep runtime cache in sync
-  persistSoon();
-  toast('AI settings saved', 'success', 1600);
-}
-
-/* ---------------- AI: file creation & scaffolding ---------------- */
-
-let aiPendingConfirm = null;   // one-shot safety confirmation state
-
-async function aiEnsureDir(baseDir, relPath) {
-  // Create nested folders one segment at a time; tolerate "already exists".
-  const normalized = String(relPath).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-  const parts = normalized.split('/').filter(Boolean);
-  let current = baseDir;
-  for (const seg of parts) {
-    const check = PB.validateEntryName(seg);
-    if (!check.ok) throw new Error('Unsafe path in AI file plan: ' + seg);
-    try { await api.ai.createFolder({ dir: current, name: check.value }); } catch (err) { /* ignore if exists */ }
-    current = current.replace(/[\\/]+$/, '') + '/' + check.value;
-  }
-  return current;
-}
-
-async function aiConfirmCreate(files) {
-  // Safety: confirm once per operation, listing every file to be written.
-  const body = el('div');
-  body.appendChild(el('p', null, 'The AI wants to create or write the following file(s):'));
-  const list = el('div');
-  for (const f of files) {
-    const row = el('div');
-    row.style.cssText = 'margin: 6px 0; padding: 6px; border: 1px solid var(--border); border-radius: 5px; font-size: 12px;';
-    row.innerHTML = '<strong>' + PB.escapeHtml(f.path || f.name) + '</strong> ' +
-      (f.size !== undefined ? '(' + f.size + ' bytes)' : '') +
-      '<div style="margin-top:4px; white-space: pre-wrap; font-family: monospace; font-size: 11px; color: var(--muted); overflow: auto; max-height: 120px;">' +
-      PB.escapeHtml((f.preview || f.content || '').slice(0, 2000)) + '</div>';
-    list.appendChild(row);
-  }
-  body.appendChild(list);
-  body.appendChild(el('p', 'modal-note', 'Confirm once to create all files listed above. No further prompts for this operation.'));
-  const result = await showModal({
-    title: 'AI: Confirm File Creation',
-    body,
-    actions: [
-      { label: 'Cancel', value: null },
-      { label: 'Create Files', value: 'ok', class: 'primary' }
-    ]
-  });
-  return result === 'ok';
-}
-
-async function openAiFileCreator() {
-  const s = settings();
-  if (!s.ai.enabled) { toast('Enable AI in Settings first.', 'warn'); return; }
-  const provider = s.ai.provider;
-  if (!provider || !hasAiKey(provider)) { toast('No API key set for ' + provider + '.', 'warn'); return; }
-  if (!S.root) { toast('Open a folder/workspace first.', 'warn'); return; }
-
-  const body = el('div');
-  body.style.cssText = 'display: flex; flex-direction: column; gap: 8px; width: 560px;';
-
-  body.appendChild(el('label', null, 'Target folder'));
-  const dirInput = el('input', null, S.root);
-  dirInput.readOnly = true;
-  body.appendChild(dirInput);
-
-  body.appendChild(el('label', null, 'File name (relative to target folder)'));
-  const nameInput = el('input', null, '');
-  nameInput.placeholder = 'e.g. src/utils.js';
-  body.appendChild(nameInput);
-
-  body.appendChild(el('label', null, 'What should the AI create?'));
-  const prompt = el('textarea', null, '');
-  prompt.placeholder = 'Describe the file you want the AI to generate…';
-  prompt.rows = 6;
-  prompt.spellcheck = false;
-  body.appendChild(prompt);
-
-  const result = await showModal({
-    title: 'AI: Create File',
-    body,
-    actions: [{ label: 'Cancel', value: null }, { label: 'Generate', value: 'go', class: 'primary' }]
-  });
-  if (result !== 'go') return;
-
-  const nm = nameInput.value.trim();
-  if (!nm) { toast('Enter a file name.', 'warn'); return; }
-  const desc = prompt.value.trim();
-  if (!desc) { toast('Enter a description.', 'warn'); return; }
-
-  const rel = nm.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-  let content = '';
-  try {
-    toast('Generating file with AI…', 'info', 1200);
-    const res = await api.ai.codegen({ provider: provider, filePath: rel, description: desc });
-    content = (res && res.text) || '';
-    if (!content) { toast('AI returned no content.', 'warn'); return; }
-  } catch (err) { toast(err.message, 'error'); return; }
-
-  const plan = [{ name: rel, path: rel, content, preview: content }];
-  if (!(await aiConfirmCreate(plan))) { toast('AI action cancelled.', 'info', 1200); return; }
-  try {
-    const slash = rel.lastIndexOf('/');
-    const relDir = slash >= 0 ? rel.slice(0, slash) : '';
-    const fileName = slash >= 0 ? rel.slice(slash + 1) : rel;
-    const targetDir = relDir ? await aiEnsureDir(S.root, relDir) : S.root;
-    await api.ai.createFile({ dir: targetDir, name: fileName, content });
-    toast('File created: ' + rel, 'success', 1600);
-    await refreshExplorer();
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function openAiProjectScaffold() {
-  const s = settings();
-  if (!s.ai.enabled) { toast('Enable AI in Settings first.', 'warn'); return; }
-  const provider = s.ai.provider;
-  if (!provider || !hasAiKey(provider)) { toast('No API key set for ' + provider + '.', 'warn'); return; }
-  if (!S.root) { toast('Open a folder/workspace first.', 'warn'); return; }
-
-  const body = el('div');
-  body.style.cssText = 'display: flex; flex-direction: column; gap: 8px; width: 600px;';
-
-  const promptLabel = el('label', null, 'Describe the project to scaffold');
-  const prompt = el('textarea', null, '');
-  prompt.placeholder = 'e.g. A Node.js Express API with routes, controllers, models, and tests';
-  prompt.rows = 6;
-  prompt.spellcheck = false;
-  body.appendChild(promptLabel, prompt);
-
-  const result = await showModal({
-    title: 'AI: Scaffold Project',
-    body,
-    actions: [{ label: 'Cancel', value: null }, { label: 'Generate Plan', value: 'go', class: 'primary' }]
-  });
-  if (result !== 'go') return;
-
-  const desc = prompt.value.trim();
-  if (!desc) { toast('Enter a description.', 'warn'); return; }
-
-  let files = [];
-  try {
-    toast('Planning project structure…', 'info', 1200);
-    const res = await api.ai.scaffold({ provider: provider, description: desc });
-    let parsed = [];
-    try { parsed = JSON.parse((res && res.text) || '[]'); } catch { /* fall through */ }
-    if (!Array.isArray(parsed) || parsed.length === 0) { toast('Could not parse the AI file plan.', 'warn'); return; }
-    files = parsed;
-  } catch (err) { toast(err.message, 'error'); return; }
-
-  const plan = files.map((f) => ({ name: String(f.path || ''), path: String(f.path || ''), content: String(f.content || ''), preview: String(f.content || '') }));
-  if (!(await aiConfirmCreate(plan))) { toast('AI action cancelled.', 'info', 1200); return; }
-
-  try {
-    for (const f of plan) {
-      const normalized = f.name.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-      const slash = normalized.lastIndexOf('/');
-      const relDir = slash >= 0 ? normalized.slice(0, slash) : '';
-      const fileName = slash >= 0 ? normalized.slice(slash + 1) : normalized;
-      const targetDir = relDir ? await aiEnsureDir(S.root, relDir) : S.root;
-      await api.ai.createFile({ dir: targetDir, name: fileName, content: f.content });
-    }
-    toast('Project scaffolded: ' + plan.length + ' file(s) created.', 'success', 2200);
-    await refreshExplorer();
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-async function applyAiToCurrentFile() {
-  const entry = currentEntry();
-  if (!entry || !S.editor || !S.editor.getModel()) { toast('Open a file first.', 'warn'); return; }
-  const s = settings();
-  if (!s.ai.enabled) { toast('Enable AI in Settings first.', 'warn'); return; }
-  const provider = s.ai.provider;
-  if (!provider || !hasAiKey(provider)) { toast('No API key set for ' + provider + '.', 'warn'); return; }
-
-  const body = el('div');
-  body.style.cssText = 'display: flex; flex-direction: column; gap: 8px; width: 560px;';
-
-  const promptLabel = el('label', null, 'How should the AI modify this file?');
-  const prompt = el('textarea', null, '');
-  prompt.placeholder = 'e.g. Add error handling, refactor this function, add comments…';
-  prompt.rows = 5;
-  prompt.spellcheck = false;
-  body.appendChild(promptLabel, prompt);
-
-  const preview = el('div', null, '');
-  preview.style.cssText = 'margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-2); font-family: monospace; font-size: 11px; color: var(--muted); max-height: 200px; overflow: auto; white-space: pre-wrap;';
-  preview.textContent = 'Modified content appears after generation.';
-  body.appendChild(preview);
-
-  const result = await showModal({
-    title: 'AI: Apply to Current File',
-    body,
-    actions: [{ label: 'Cancel', value: null }, { label: 'Generate', value: 'go', class: 'primary' }]
-  });
-  if (result !== 'go') return;
-
-  const p = prompt.value.trim();
-  if (!p) { toast('Enter instructions.', 'warn'); return; }
-
-  const cur = S.editor.getModel().getValue();
-  let content = '';
-  try {
-    toast('Generating file update…', 'info', 1200);
-    const res = await api.ai.edit({ provider: provider, filePath: entry.name || 'current', instructions: p, content: cur });
-    content = (res && res.text) || '';
-    if (!content) { toast('AI returned no content.', 'warn'); return; }
-  } catch (err) { toast(err.message, 'error'); return; }
-
-  const plan = [{ path: entry.path || entry.name, name: entry.name || 'current', content, preview: content }];
-  if (!(await aiConfirmCreate(plan))) { toast('AI action cancelled.', 'info', 1200); return; }
-
-  try {
-    await api.file.write(plan[0].path, plan[0].content);
-    toast('File updated successfully.', 'success', 1800);
-    await refreshExplorer();
-    // Reload the current buffer so the editor shows the new content.
-    try {
-      if (S.editor && S.editor.getModel()) {
-        S.editor.getModel().setValue(content);
-      }
-    } catch { /* ignore */ }
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-/**
- * Explicitly fetches from origin and refreshes the Git view.
- */
-async function gitFullFetch() {
-  if (!S.root) { toast('Open a folder first.', 'warn'); return; }
-  try {
-    const res = await api.git.fetch(S.root);
-    if (res.ok) {
-      showOutput('$ git fetch origin\n' + (res.text || 'Done.') + '\n');
-      toast('Git fetch completed.', 'success', 2000);
-    } else {
-      toast(res.text || 'Fetch failed.', 'error', 4500);
-    }
-    await refreshGit();
-  } catch (err) { toast(err.message, 'error'); }
 }
 
 /**
@@ -4156,12 +2031,30 @@ function onTerminalExit(payload) {
 /* ---------------- quick open file index ---------------- */
 
 async function ensureFileIndex() {
-  if (!S.root) return [];
-  if (S.fileIndex && S.fileIndexRoot === S.root) return S.fileIndex;
-  const res = await api.workspace.files({ root: S.root, excludes: PB.splitExcludes(settings().excludes) });
-  S.fileIndex = res.files;
-  S.fileIndexRoot = S.root;
-  if (res.truncated) toast('File index truncated at 25,000 files.', 'warn', 4000);
+  const roots = S.roots.length ? S.roots : (S.root ? [S.root] : []);
+  if (!roots.length) return [];
+  const cacheKey = roots.map((root) => PB.normalizePath(root).toLowerCase()).join('|');
+  if (S.fileIndex && S.fileIndexRoot === cacheKey) return S.fileIndex;
+  const excludes = PB.splitExcludes(settings().excludes);
+  const files = [];
+  const seen = new Set();
+  let truncated = false;
+  for (const root of roots) {
+    const res = await api.workspace.files({ root, excludes });
+    for (const file of res.files || []) {
+      const key = PB.normalizePath(file.path).toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      files.push({
+        path: file.path,
+        rel: roots.length > 1 ? PB.basename(root) + '/' + file.rel : file.rel
+      });
+    }
+    truncated = truncated || !!res.truncated;
+  }
+  S.fileIndex = files;
+  S.fileIndexRoot = cacheKey;
+  if (truncated) toast('File index truncated at 25,000 files per root.', 'warn', 4000);
   return S.fileIndex;
 }
 
@@ -4172,6 +2065,7 @@ function commandList() {
     { id: 'file.new', label: 'File: New File', key: 'Ctrl+N', run: () => fileNewFlow() },
     { id: 'file.open', label: 'File: Open File…', key: 'Ctrl+Alt+O', run: () => openFilesFlow() },
     { id: 'workspace.open', label: 'File: Open Folder…', key: 'Ctrl+O', run: () => openWorkspaceDialog() },
+    { id: 'workbench.switchWorkspace', label: 'Workspaces: Switch Recent Workspace…', key: 'Ctrl+Alt+P', run: () => openPalette('workspaces') },
     { id: 'workspace.addRoot', label: 'File: Add Folder to Workspace…', run: () => addRootFolder() },
     { id: 'file.save', label: 'File: Save', key: 'Ctrl+S', run: () => saveFile() },
     { id: 'file.saveAll', label: 'File: Save All', key: 'Ctrl+Alt+S', run: () => saveAll() },
@@ -4217,7 +2111,8 @@ function commandList() {
     { id: 'transform.snake', label: 'Transform: snake_case', run: () => applyTextTransform('snake-case') },
     { id: 'transform.kebab', label: 'Transform: kebab-case', run: () => applyTextTransform('kebab-case') },
     { id: 'app.settings', label: 'Preferences: Open Settings', key: 'Ctrl+,', run: () => openSettings() },
-    { id: 'app.shortcuts', label: 'Help: Keyboard Shortcuts', run: () => showShortcuts() },
+    { id: 'app.settingsProfiles', label: 'Preferences: Manage Settings Profiles', run: () => openSettings() },
+    { id: 'app.shortcuts', label: 'Preferences: Edit Keyboard Shortcuts', run: () => showShortcuts() },
     { id: 'git.refresh', label: 'Git: Refresh', run: () => refreshGit() },
     { id: 'git.commit', label: 'Git: Commit', key: 'Ctrl+Enter', run: () => commitChanges() },
     { id: 'git.stageAll', label: 'Git: Stage All', run: () => gitBulk('stageAll') },
@@ -4276,6 +2171,7 @@ function commandList() {
     { id: 'editor.formatOnSave', label: 'Editor: Toggle Format On Save', run: () => toggleFormatOnSave() },
     { id: 'problems.check', label: 'Problems: Check Current File', run: () => runProblemsCheck() },
     { id: 'problems.show', label: 'View: Show Problems', run: () => runProblemsCheck() },
+    { id: 'language.profiles', label: 'Language Profiles: Detect And Start…', run: () => showLanguageProfiles() },
     { id: 'lsp.list', label: 'Language Servers: List', run: () => showLspServers() },
     { id: 'lsp.start', label: 'Language Servers: Start…', run: () => openLspStart() },
     { id: 'lsp.wire', label: 'Language Servers: Wire to Current Editor', run: () => wireLspToEditor() },
@@ -4578,9 +2474,11 @@ function editorAction(id, args) {
 }
 
 function toggleTheme() {
-  settings().theme = resolvedTheme() === 'dark' ? 'light' : 'dark';
+  const light = resolvedTheme() === 'dark';
+  settings().theme = light ? 'light' : 'dark';
+  settings().monacoTheme = light ? 'peabox-light' : 'peabox-dark';
   applyTheme();
-  for (const session of S.terminals.values()) session.term.options.theme = terminalTheme();
+  applyTerminalThemes();
   persistSoon();
 }
 
@@ -4590,15 +2488,6 @@ function zoomEditor(delta) {
   applyEditorOptions();
   persistSoon();
   toast('Editor font size: ' + s.fontSize + 'px', 'info', 1400);
-}
-
-function debugToggleBreakpointAtCursor() {
-  const entry = currentEntry();
-  if (!entry || !S.editor) { toast('Open a file first.', 'warn'); return; }
-  const pos = S.editor.getPosition();
-  if (!pos) return;
-  const added = toggleBreakpoint(entry.path, pos.lineNumber);
-  toast((added ? 'Breakpoint set at' : 'Breakpoint removed from') + ' line ' + pos.lineNumber + '.', 'info', 1600);
 }
 
 function terminalToggle() {
@@ -4619,13 +2508,15 @@ let paletteToken = 0;
 const PALETTE_PLACEHOLDERS = {
   files: 'Search files by name…',
   commands: 'Type a command…',
-  symbols: 'Jump to a symbol…'
+  symbols: 'Jump to a symbol…',
+  workspaces: 'Switch to a recent workspace…'
 };
 
 function paletteModeFromInput(value) {
   const clean = String(value).replace(/^\s+/, '');
   if (clean.charAt(0) === '>') return 'commands';
   if (clean.charAt(0) === '@') return 'symbols';
+  if (clean.charAt(0) === '%') return 'workspaces';
   return 'files';
 }
 
@@ -4633,16 +2524,17 @@ function paletteQuery(value, mode) {
   const source = String(value);
   if (mode === 'commands') return source.replace(/^\s*>\s*/, '').trim();
   if (mode === 'symbols') return source.replace(/^\s*@\s*/, '').trim();
+  if (mode === 'workspaces') return source.replace(/^\s*%\s*/, '').trim();
   return source.trim();
 }
 
 async function openPalette(mode) {
   const input = $('command-palette-input');
-  const target = mode === 'commands' ? 'commands' : mode === 'symbols' ? 'symbols' : 'files';
+  const target = mode === 'commands' || mode === 'symbols' || mode === 'workspaces' ? mode : 'files';
   S.palette.open = true;
   S.palette.index = 0;
   S.palette.mode = target;
-  input.value = target === 'commands' ? '>' : target === 'symbols' ? '@' : '';
+  input.value = target === 'commands' ? '>' : target === 'symbols' ? '@' : target === 'workspaces' ? '%' : '';
   input.placeholder = PALETTE_PLACEHOLDERS[target];
   $('command-palette-overlay').classList.remove('hidden');
   hideContextMenu();
@@ -4659,6 +2551,7 @@ function closePalette() {
   S.palette.open = false;
   paletteToken++;
   $('command-palette-overlay').classList.add('hidden');
+  $('command-palette-input').removeAttribute('aria-activedescendant');
   S.palette.items = [];
   S.palette.index = 0;
 }
@@ -4745,6 +2638,31 @@ function symbolPaletteItems(query) {
   }));
 }
 
+function workspacePaletteItems(query) {
+  const dirs = [];
+  const push = (dir) => {
+    if (typeof dir !== 'string' || !dir) return;
+    const normalized = PB.normalizePath(dir);
+    if (!dirs.some((entry) => PB.normalizePath(entry).toLowerCase() === normalized.toLowerCase())) dirs.push(dir);
+  };
+  push(S.root);
+  for (const dir of (S.state && S.state.recent) || []) push(dir);
+  return dirs.map((dir) => {
+    const label = PB.basename(dir) || dir;
+    const match = query ? PB.fuzzyMatch(query, label + ' ' + dir) : { score: 0, positions: [] };
+    return { dir, label, queryMatch: match };
+  }).filter((item) => !query || item.queryMatch)
+    .sort((a, b) => b.queryMatch.score - a.queryMatch.score)
+    .slice(0, 80)
+    .map((item) => ({
+      id: 'workspace:' + item.dir,
+      label: item.dir === S.root ? item.label + ' (current)' : item.label,
+      path: item.dir,
+      positions: item.queryMatch.positions,
+      run: () => { if (item.dir !== S.root) openRecent(item.dir); closePalette(); }
+    }));
+}
+
 async function renderPalette() {
   const token = ++paletteToken;
   const input = $('command-palette-input');
@@ -4767,6 +2685,8 @@ async function renderPalette() {
       S.palette.items = [];
       return;
     }
+  } else if (mode === 'workspaces') {
+    items = workspacePaletteItems(query);
   } else if (!S.root) {
     $('command-palette-results').replaceChildren(el('div', 'search-empty', 'Open a folder to search files.'));
     $('command-palette-hint').textContent = '';
@@ -4793,14 +2713,18 @@ function renderPaletteList(items, query, mode) {
   host.replaceChildren();
   if (!items.length) {
     const message = mode === 'commands' ? 'No matching commands.'
-      : mode === 'symbols' ? 'No matching symbols.' : 'No matching files.';
+      : mode === 'symbols' ? 'No matching symbols.'
+        : mode === 'workspaces' ? 'No matching workspaces.' : 'No matching files.';
     host.appendChild(el('div', 'search-empty', message));
     $('command-palette-hint').textContent = mode === 'files' && !S.root ? '' : 'Esc to close';
     return;
   }
-  const rowIcon = mode === 'commands' ? 'palette' : mode === 'symbols' ? 'list' : 'file';
+  const rowIcon = mode === 'commands' ? 'palette'
+    : mode === 'symbols' ? 'list'
+      : mode === 'workspaces' ? 'folder-open' : 'file';
   items.forEach((item, index) => {
     const row = el('div', 'palette-item' + (index === S.palette.index ? ' active' : ''));
+    row.id = 'palette-option-' + index;
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', index === S.palette.index ? 'true' : 'false');
     row.appendChild(icon(rowIcon));
@@ -4817,7 +2741,7 @@ function renderPaletteList(items, query, mode) {
     row.onclick = () => { S.palette.index = index; paletteAccept(); };
     host.appendChild(row);
   });
-  const verb = mode === 'symbols' ? 'jump' : 'open';
+  const verb = mode === 'symbols' ? 'jump' : mode === 'workspaces' ? 'switch to' : 'open';
   $('command-palette-hint').textContent = items.length + ' result' + (items.length === 1 ? '' : 's') +
     ' · Enter to ' + verb + ' · ↑↓ to navigate · Esc to close';
   markPaletteActive(true);
@@ -4852,6 +2776,10 @@ function markPaletteActive(scroll) {
       row.scrollIntoView({ block: 'nearest' });
     }
   });
+  const input = $('command-palette-input');
+  const active = rows[S.palette.index];
+  if (active) input.setAttribute('aria-activedescendant', active.id);
+  else input.removeAttribute('aria-activedescendant');
 }
 
 function paletteMove(delta) {
@@ -4921,11 +2849,232 @@ function selectInput(options, value) {
 async function openSettings() {
   const s = settings();
   const body = el('div', 'settings-grid');
+  let finishModal = null;
+
+  const profilesSection = el('section', 'settings-section');
+  profilesSection.appendChild(el('h4', null, 'Profiles & Sync'));
+  const profileSelect = selectInput([], s.activeProfileId || 'default');
+  profilesSection.appendChild(settingsRow(
+    'Active profile', 'Switching saves current values to the previous profile.', profileSelect
+  ));
+  const profileName = textInput('');
+  profileName.placeholder = 'New profile name';
+  profileName.maxLength = 40;
+  const profileActions = el('div', 'inline');
+  const newProfile = el('button', 'mini-btn', 'New');
+  const renameProfile = el('button', 'mini-btn', 'Rename');
+  const deleteProfile = el('button', 'mini-btn', 'Delete');
+  const exportSettings = el('button', 'mini-btn', 'Export…');
+  const importSettings = el('button', 'mini-btn', 'Import…');
+  profileActions.append(newProfile, renameProfile, deleteProfile, exportSettings, importSettings);
+  profilesSection.appendChild(settingsRow(
+    'Profile actions', 'Export and import use a local JSON file chosen in a native dialog; provider keys are excluded.', profileActions
+  ));
+  profilesSection.appendChild(settingsRow(
+    'Profile name', 'Used by New and Rename. Built-in profiles stay available.', profileName
+  ));
+  const syncStatus = el('div', 'settings-status');
+  profilesSection.appendChild(syncStatus);
+  body.appendChild(profilesSection);
+
+  const gitSync = el('section', 'settings-section');
+  gitSync.appendChild(el('h4', null, 'Git Sync'));
+  const repoStatus = el('div', 'settings-status');
+  gitSync.appendChild(repoStatus);
+  const syncFile = textInput(s.sync.file, 'text');
+  syncFile.placeholder = PB.settingsSyncFile();
+  syncFile.maxLength = 120;
+  const gitActions = el('div', 'inline');
+  const chooseRepo = el('button', 'mini-btn', 'Choose…');
+  const pushGit = el('button', 'mini-btn', 'Push to Git…');
+  const pullGit = el('button', 'mini-btn', 'Pull from Git…');
+  gitActions.append(chooseRepo, pushGit, pullGit);
+  gitSync.appendChild(settingsRow(
+    'Local repository', 'Choose a Git repository in a native dialog. PeaBox writes only the settings JSON file and commits only that file.', gitActions
+  ));
+  gitSync.appendChild(settingsRow('Settings file', 'A JSON file inside the chosen repository. Provider API keys are never written.', syncFile));
+  const gitDetail = el('div', 'settings-status');
+  gitSync.appendChild(gitDetail);
+  body.appendChild(gitSync);
+
+  function profileOptions() {
+    return Object.keys(s.profiles || {}).sort((a, b) => {
+      const aBuiltin = PB.isBuiltinSettingsProfile(a) ? 0 : 1;
+      const bBuiltin = PB.isBuiltinSettingsProfile(b) ? 0 : 1;
+      return aBuiltin - bBuiltin || PB.settingsProfileLabel(a).localeCompare(PB.settingsProfileLabel(b));
+    }).map((id) => [id, PB.settingsProfileLabel(id)]);
+  }
+
+  function refreshProfileControls() {
+    profileSelect.replaceChildren();
+    for (const [id, label] of profileOptions()) {
+      const option = el('option', null, label);
+      option.value = id;
+      option.selected = id === s.activeProfileId;
+      profileSelect.appendChild(option);
+    }
+    const builtin = PB.isBuiltinSettingsProfile(s.activeProfileId);
+    renameProfile.disabled = builtin;
+    deleteProfile.disabled = builtin;
+    syncStatus.textContent = 'Active: ' + PB.settingsProfileLabel(s.activeProfileId)
+      + ' · ' + Object.keys(s.profiles || {}).length + ' local profiles · saved locally';
+  }
+
+  function refreshGitSync() {
+    const configured = !!(s.sync && s.sync.repo);
+    repoStatus.textContent = configured ? s.sync.repo : 'No repository selected';
+    chooseRepo.textContent = configured ? 'Change…' : 'Choose…';
+    pushGit.disabled = !configured;
+    pullGit.disabled = !configured;
+    gitDetail.textContent = configured
+      ? 'Ready · ' + PB.settingsSyncFile()
+        + (s.sync.lastSyncAt ? ' · last sync ' + new Date(s.sync.lastSyncAt).toLocaleString() : '')
+      : 'Choose a local Git repository to enable push and pull.';
+    if (!configured) return;
+    api.settings.gitStatus({ repo: s.sync.repo, file: syncFile.value })
+      .then((res) => {
+        if (res && res.ok) gitDetail.textContent = 'Branch ' + res.branch
+          + ' · ' + (res.remote ? 'remote ' + res.remote : 'local only')
+          + ' · ' + res.file
+          + (s.sync.lastSyncAt ? ' · last sync ' + new Date(s.sync.lastSyncAt).toLocaleString() : '');
+      })
+      .catch(() => { /* status is advisory; actions report their own errors */ });
+  }
+
+  function saveCurrentProfile() {
+    s.profiles[s.activeProfileId] = PB.snapshotSettings(s);
+  }
+
+  function applySettingsChanges() {
+    applyTheme(); applyLayout(); applyEditorOptions();
+    for (const session of S.terminals.values()) {
+      session.term.options.fontSize = s.terminalFontSize;
+      session.term.options.theme = terminalTheme();
+      fitTerminal(session);
+    }
+    S.fileIndex = null;
+    S.fileIndexRoot = null;
+  }
+
+  function reopenAfterProfileChange() {
+    persistSoon();
+    if (finishModal) finishModal('reopen');
+  }
+
+  profileSelect.onchange = () => {
+    const target = PB.sanitizeSettingsProfileId(profileSelect.value);
+    if (!target || !s.profiles[target] || target === s.activeProfileId) return;
+    saveCurrentProfile();
+    s.activeProfileId = target;
+    Object.assign(s, PB.snapshotSettings(s.profiles[target]));
+    applySettingsChanges();
+    reopenAfterProfileChange();
+  };
+  newProfile.onclick = () => {
+    const id = PB.sanitizeSettingsProfileId(profileName.value);
+    if (!id) { toast('Enter a profile name.', 'error'); return; }
+    if (s.profiles[id]) { toast('A profile with that name already exists.', 'error'); return; }
+    saveCurrentProfile();
+    s.profiles[id] = PB.snapshotSettings(s);
+    s.activeProfileId = id;
+    profileName.value = '';
+    reopenAfterProfileChange();
+  };
+  renameProfile.onclick = () => {
+    const oldId = s.activeProfileId;
+    if (PB.isBuiltinSettingsProfile(oldId)) { toast('Built-in profiles cannot be renamed.', 'error'); return; }
+    const id = PB.sanitizeSettingsProfileId(profileName.value);
+    if (!id) { toast('Enter a new profile name.', 'error'); return; }
+    if (s.profiles[id]) { toast('A profile with that name already exists.', 'error'); return; }
+    saveCurrentProfile();
+    s.profiles[id] = s.profiles[oldId];
+    delete s.profiles[oldId];
+    s.activeProfileId = id;
+    profileName.value = '';
+    reopenAfterProfileChange();
+  };
+  deleteProfile.onclick = () => {
+    const oldId = s.activeProfileId;
+    if (PB.isBuiltinSettingsProfile(oldId)) { toast('Built-in profiles cannot be deleted.', 'error'); return; }
+    delete s.profiles[oldId];
+    s.activeProfileId = 'default';
+    Object.assign(s, PB.snapshotSettings(s.profiles.default));
+    applySettingsChanges();
+    reopenAfterProfileChange();
+  };
+  exportSettings.onclick = async () => {
+    exportSettings.disabled = true;
+    try {
+      const target = await api.settings.exportFile();
+      if (target) toast('Settings exported to ' + PB.basename(target), 'success', 3000);
+    } catch (err) { toast(err.message, 'error'); }
+    finally { exportSettings.disabled = false; }
+  };
+  importSettings.onclick = async () => {
+    importSettings.disabled = true;
+    try {
+      const imported = await api.settings.importFile();
+      if (!imported) return;
+      const currentSync = PB.sanitizeSettingsSync(s.sync);
+      Object.assign(s, imported);
+      s.sync = currentSync;
+      applySettingsChanges();
+      reopenAfterProfileChange();
+    } catch (err) { toast(err.message, 'error'); }
+    finally { importSettings.disabled = false; }
+  };
+
+  chooseRepo.onclick = async () => {
+    chooseRepo.disabled = true;
+    try {
+      const repo = await api.settings.gitChooseRepo();
+      if (!repo) return;
+      s.sync.repo = repo;
+      s.sync.enabled = true;
+      await persistNow();
+      refreshGitSync();
+      toast('Settings repository selected', 'success', 2000);
+    } catch (err) { toast(err.message, 'error'); }
+    finally { chooseRepo.disabled = false; }
+  };
+  pushGit.onclick = async () => {
+    pushGit.disabled = true;
+    try {
+      await persistNow();
+      const res = await api.settings.gitPush({ repo: s.sync.repo, file: syncFile.value });
+      if (!res || !res.ok) throw new Error((res && res.text) || 'Git push failed.');
+      s.sync.file = res.file || PB.settingsSyncFile();
+      s.sync.lastSyncAt = new Date().toISOString();
+      await persistNow();
+      refreshGitSync();
+      toast(res.text, 'success', 4000);
+    } catch (err) { toast(err.message, 'error'); }
+    finally { pushGit.disabled = false; }
+  };
+  pullGit.onclick = async () => {
+    pullGit.disabled = true;
+    try {
+      const res = await api.settings.gitPull({ repo: s.sync.repo, file: syncFile.value });
+      if (!res || !res.ok) throw new Error((res && res.text) || 'Git pull failed.');
+      const currentSync = PB.sanitizeSettingsSync(s.sync);
+      Object.assign(s, res.settings);
+      s.sync = currentSync;
+      s.sync.file = res.file || PB.settingsSyncFile();
+      s.sync.lastSyncAt = new Date().toISOString();
+      applySettingsChanges();
+      await persistNow();
+      if (finishModal) finishModal('reopen');
+    } catch (err) { toast(err.message, 'error'); }
+    finally { pullGit.disabled = false; }
+  };
+  refreshProfileControls();
+  refreshGitSync();
 
   const appearance = el('section', 'settings-section');
   appearance.appendChild(el('h4', null, 'Appearance'));
-  const theme = selectInput([['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']], s.theme);
-  appearance.appendChild(settingsRow('Theme', 'Colour scheme for the editor and interface.', theme));
+  const themeChoices = PB.themes().map((t) => [t.id, t.label]);
+  const theme = selectInput(themeChoices, themeIdForSettings());
+  appearance.appendChild(settingsRow('Colour theme', 'Named colours for the interface, editor and terminal.', theme));
   const fontFamily = textInput(s.fontFamily);
   appearance.appendChild(settingsRow('Editor font', 'Any font installed on this system.', fontFamily));
   const fontSize = textInput(s.fontSize, 'number');
@@ -4954,6 +3103,23 @@ async function openSettings() {
   formatOnSaveLanguages.placeholder = 'javascript,typescript,json,html,css,scss,less,markdown';
   editing.appendChild(settingsRow('Format on save languages', 'Comma-separated Monaco language ids that may be formatted.', formatOnSaveLanguages));
   body.appendChild(editing);
+
+  const formatterSection = el('section', 'settings-section');
+  formatterSection.appendChild(el('h4', null, 'Profile Formatters'));
+  const profileFormatOnSave = checkbox(s.profileFormatOnSave);
+  formatterSection.appendChild(settingsRow(
+    'Format with language profile',
+    'Run the formatter from the detected language profile before saving. The tool must be on PATH.',
+    profileFormatOnSave
+  ));
+  const profileFormatIds = textInput(s.profileFormatOnSaveIds, 'text');
+  profileFormatIds.placeholder = 'javascript,python,go,rust,cpp,java,php,ruby,shell';
+  formatterSection.appendChild(settingsRow(
+    'Profile formatter ids',
+    'Comma-separated profile ids allowed to format on save. Leave blank for all.',
+    profileFormatIds
+  ));
+  body.appendChild(formatterSection);
 
   const terminalSection = el('section', 'settings-section');
   terminalSection.appendChild(el('h4', null, 'Terminal'));
@@ -5045,11 +3211,15 @@ async function openSettings() {
 
   const result = await showModal({
     title: 'Settings', body,
-    actions: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', class: 'primary' }]
+    actions: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'save', class: 'primary' }],
+    onReady: ({ finish }) => { finishModal = finish; }
   });
+  if (result === 'reopen') { await openSettings(); return; }
   if (result !== 'save') return;
 
-  s.theme = theme.value;
+  const selectedTheme = PB.themeById(theme.value) || PB.themeById(themeIdForSettings());
+  s.monacoTheme = selectedTheme.id;
+  s.theme = selectedTheme.uiTheme;
   s.fontFamily = fontFamily.value.trim() || 'Consolas, "Cascadia Code", monospace';
   s.fontSize = PB.clamp(fontSize.value, 10, 30);
   s.tabSize = PB.clamp(tabSize.value, 1, 8);
@@ -5059,6 +3229,9 @@ async function openSettings() {
   s.autoSaveDelay = PB.clamp(autoSaveDelay.value, 250, 10000);
   s.formatOnSave = formatOnSave.checked;
   s.formatOnSaveLanguages = formatOnSaveLanguages.value.trim() || s.formatOnSaveLanguages;
+  s.profileFormatOnSave = profileFormatOnSave.checked;
+  s.profileFormatOnSaveIds = profileFormatIds.value.trim() || s.profileFormatOnSaveIds;
+  s.sync.file = PB.sanitizeSettingsSync({ file: syncFile.value }).file;
   s.terminalFontSize = PB.clamp(termFont.value, 9, 24);
   s.terminalShell = shell.value.trim();
   s.excludes = excludes.value.trim() || PB.DEFAULT_EXCLUDES.join(', ');
@@ -5070,65 +3243,145 @@ async function openSettings() {
   s.ai.endpoint = aiEndpoint.value.trim();
   S.ai.enabled = aiEnabled.checked;   // ✅ Keep runtime cache in sync
 
-  applyTheme();
-  applyLayout();
-  applyEditorOptions();
-  for (const session of S.terminals.values()) {
-    session.term.options.fontSize = s.terminalFontSize;
-    session.term.options.theme = terminalTheme();
-    fitTerminal(session);
-  }
-  S.fileIndex = null;
-  S.fileIndexRoot = null;
+  applySettingsChanges();
+  saveCurrentProfile();
   persistSoon();
   toast('Settings saved', 'success', 1600);
 }
 
-function showShortcuts() {
-  const rows = [
-    ['Quick open files', 'Ctrl+P'],
-    ['Command palette', 'Ctrl+Shift+P'],
-    ['Go to symbol', 'Ctrl+Shift+O'],
-    ['Sticky scroll', 'Ctrl+Shift+S'],
-    ['Open file', 'Ctrl+Alt+O'],
-    ['Open folder', 'Ctrl+O'],
-    ['Save', 'Ctrl+S'],
-    ['Save all', 'Ctrl+Alt+S'],
-    ['Close editor', 'Ctrl+W'],
-    ['Reopen closed editor', 'Ctrl+Shift+T'],
-    ['Next / previous editor', 'Ctrl+Tab / Ctrl+Shift+Tab'],
-    ['Navigate back / forward', 'Alt+← / Alt+→'],
-    ['Go to definition', 'F12'],
-    ['Find references', 'Shift+F12'],
-    ['Rename symbol', 'F2'],
-    ['Toggle sidebar', 'Ctrl+B'],
-    ['Toggle split editor', 'Ctrl+\\'],
-    ['Toggle panel', 'Ctrl+J'],
-    ['Terminal', 'Ctrl+`'],
-    ['Explorer', 'Ctrl+Shift+E'],
-    ['Search', 'Ctrl+Shift+F'],
-    ['Replace in files', 'Ctrl+Shift+H'],
-    ['Source control', 'Ctrl+Shift+G'],
-    ['Outline', 'Ctrl+Shift+U'],
-    ['Settings', 'Ctrl+,'],
-    ['Run current file', 'F5'],
-    ['Stop', 'Shift+F5'],
-    ['Toggle breakpoint', 'F9'],
-    ['Step over / in / out', 'F10 / F11 / Shift+F11'],
-    ['Continue (debugging)', 'F5']
-  ];
-  const body = el('div', 'settings-grid');
+async function importKeybindingsFlow() {
+  const body = el('div', 'keys-import');
+  body.appendChild(el('p', 'modal-note', 'Paste a JSON export from PeaBox. Existing bindings are replaced by the imported ones.'));
+  const area = el('textarea');
+  area.rows = 12;
+  area.spellcheck = false;
+  area.placeholder = '{ "version": 1, "bindings": [...] }';
+  body.appendChild(area);
+  const answer = await showModal({
+    title: 'Import Keybindings',
+    body,
+    actions: [{ label: 'Cancel', value: null }, { label: 'Import', value: 'import', class: 'primary' }]
+  });
+  return answer === 'import' ? area.value : null;
+}
+
+async function showShortcuts(pending) {
+  const defaults = PB.defaultKeyBindings();
+  const overrides = pending && typeof pending === 'object' && !Array.isArray(pending)
+    ? Object.assign({}, pending)
+    : Object.assign({}, settings().keybindings || {});
+  const body = el('div', 'keys-editor');
+  body.appendChild(el('p', 'modal-note',
+    'Edit workbench chords. Clear a field to unassign it. Monaco keeps its own editor keybindings.'
+  ));
+
+  const banner = el('div', 'key-conflict');
+  body.appendChild(banner);
+
   const list = el('div', 'shortcut-list');
-  for (const [label, key] of rows) {
-    const row = el('div');
-    row.appendChild(el('dt', null, label));
-    const dd = el('dd');
-    dd.appendChild(el('kbd', null, key));
-    row.appendChild(dd);
+  const inputs = {};
+  const rows = {};
+  const resets = {};
+
+  defaults.forEach((binding) => {
+    const row = el('div', 'key-row');
+    row.dataset.binding = binding.id;
+    const label = el('span', 'key-label', binding.label);
+    label.title = binding.id;
+    const input = el('input');
+    input.type = 'text';
+    input.value = PB.normalizeKeyBinding(overrides[binding.id]);
+    if (!input.value && !Object.prototype.hasOwnProperty.call(overrides, binding.id)) input.value = binding.key;
+    input.maxLength = 32;
+    input.spellcheck = false;
+    input.placeholder = 'Unassigned';
+    input.setAttribute('aria-label', binding.label + ' keybinding');
+    const reset = el('button', 'mini-btn', 'Reset');
+    reset.type = 'button';
+    row.append(label, input, reset);
     list.appendChild(row);
-  }
+    inputs[binding.id] = input;
+    rows[binding.id] = row;
+    resets[binding.id] = reset;
+  });
   body.appendChild(list);
-  showModal({ title: 'Keyboard Shortcuts', body, actions: [{ label: 'Close', value: null, class: 'primary' }] });
+
+  function sync() {
+    const candidate = {};
+    defaults.forEach((binding) => {
+      const normalized = PB.normalizeKeyBinding(inputs[binding.id].value);
+      if (normalized !== binding.key) candidate[binding.id] = normalized;
+    });
+    const conflicts = PB.keybindingConflicts(PB.effectiveKeybindings(candidate));
+    const conflicting = new Set();
+    conflicts.forEach((item) => item.ids.forEach((id) => conflicting.add(id)));
+    defaults.forEach((binding) => {
+      rows[binding.id].classList.toggle('conflict', conflicting.has(binding.id));
+      resets[binding.id].disabled = PB.normalizeKeyBinding(inputs[binding.id].value) === binding.key;
+    });
+    banner.textContent = conflicts.length
+      ? 'Conflicts: ' + conflicts.map((c) => c.key + ' → ' + c.ids.join(', ')).join(' · ')
+      : 'Changes stay in this local profile. Clear a field to unassign a command.';
+    banner.classList.toggle('has-conflict', conflicts.length > 0);
+    return { candidate, conflicts };
+  }
+
+  Object.keys(inputs).forEach((id) => {
+    inputs[id].addEventListener('input', sync);
+    resets[id].addEventListener('click', () => {
+      const binding = defaults.find((b) => b.id === id);
+      inputs[id].value = binding.key;
+      sync();
+    });
+  });
+  sync();
+
+  const answer = await showModal({
+    title: 'Keyboard Shortcuts',
+    body,
+    actions: [
+      { label: 'Cancel', value: null },
+      { label: 'Reset All', value: 'reset' },
+      { label: 'Import JSON…', value: 'import' },
+      { label: 'Export JSON', value: 'export' },
+      { label: 'Save', value: 'save', class: 'primary' }
+    ]
+  });
+  const current = sync();
+
+  if (answer === 'save') {
+    if (current.conflicts.length) {
+      toast('Resolve keybinding conflicts before saving.', 'error', 5000);
+      return showShortcuts(current.candidate);
+    }
+    settings().keybindings = current.candidate;
+    persistSoon();
+    toast('Keyboard shortcuts saved.', 'success', 1800);
+    return;
+  }
+  if (answer === 'reset') {
+    settings().keybindings = {};
+    persistSoon();
+    toast('Keyboard shortcuts reset to defaults.', 'success', 1800);
+    return;
+  }
+  if (answer === 'export') {
+    try {
+      await api.app.copy(PB.exportKeybindings(PB.effectiveKeybindings(current.candidate)));
+      toast('Keybindings JSON copied to clipboard.', 'success', 2200);
+    } catch (err) { toast(err.message, 'error'); }
+    return showShortcuts(current.candidate);
+  }
+  if (answer === 'import') {
+    const text = await importKeybindingsFlow();
+    if (text === null) return showShortcuts(current.candidate);
+    const parsed = PB.parseKeybindingsJson(text);
+    if (!parsed.ok) {
+      toast(parsed.error, 'error', 6000);
+      return showShortcuts(current.candidate);
+    }
+    return showShortcuts(parsed.overrides);
+  }
 }
 
 /* ---------------- recovery ---------------- */
@@ -5239,6 +3492,7 @@ function handleMenuCommand(payload) {
   const arg = payload && payload.arg;
   const map = {
     'workspace.open': () => openWorkspaceDialog(),
+    'workbench.switchWorkspace': () => openPalette('workspaces'),
     'workspace.openRecent': () => openRecent(arg),
     'file.open': () => openFilesFlow(),
     'file.new': () => fileNewFlow(),
@@ -5256,6 +3510,7 @@ function handleMenuCommand(payload) {
     'view.markdownPreview': () => openMarkdownPreview(),
     'file.insertSnippet': () => insertSnippetFlow(),
     'app.settings': () => openSettings(),
+    'app.settingsProfiles': () => openSettings(),
     'app.shortcuts': () => showShortcuts(),
     'palette.commands': () => openPalette('commands'),
     'palette.files': () => openPalette('files'),
@@ -5264,6 +3519,7 @@ function handleMenuCommand(payload) {
     'view.search': () => showView('search'),
     'view.replace': () => openWorkspaceReplace(),
     'view.wordWrap': () => toggleWordWrap(),
+    'view.stickyScroll': () => toggleStickyScroll(),
     'view.git': () => showView('git'),
     'view.sidebar': () => toggleSidebar(),
     'view.panel': () => togglePanel(),
@@ -5279,6 +3535,7 @@ function handleMenuCommand(payload) {
     'run.start': () => runCurrent(),
     'run.stop': () => stopRun(),
     'task.run': () => runTaskFlow(),
+    'run.startOrContinue': () => { if (S.debug) debugContinue(); else runCurrent(); },
     'debug.start': () => startDebugFlow(),
     'debug.stop': () => stopDebugSession(),
     'debug.toggleBreakpoint': () => debugToggleBreakpointAtCursor(),
@@ -5299,6 +3556,7 @@ function handleMenuCommand(payload) {
     'editor.deleteLine': () => editorAction('editor.action.deleteLines'),
     'editor.toggleComment': () => editorAction('editor.action.toggleComment'),
     'editor.blockComment': () => editorAction('editor.action.blockComment'),
+    'editor.formatDocument': () => editorAction('editor.action.formatDocument'),
     'editor.formatSelection': () => editorAction('editor.action.formatSelection'),
     'editor.indentLines': () => editorAction('editor.action.indentLines'),
     'editor.outdentLines': () => editorAction('editor.action.outdentLines'),
@@ -5320,6 +3578,11 @@ function handleMenuCommand(payload) {
   };
   const fn = map[id];
   if (fn) fn();
+}
+
+function dispatchKeyBinding(id) {
+  if (id.indexOf('debug.') === 0 && id !== 'debug.toggleBreakpoint' && !S.debug) return;
+  handleMenuCommand({ id });
 }
 
 /* ---------------- keyboard ---------------- */
@@ -5780,65 +4043,13 @@ function onKeyDown(event) {
   }
   if (S.palette.open) return;
 
-  const mod = event.ctrlKey || event.metaKey;
-  const key = event.key;
-  const lower = key.length === 1 ? key.toLowerCase() : key;
-
-  if (mod && event.shiftKey && lower === 'p') { event.preventDefault(); openPalette('commands'); return; }
-  if (mod && !event.shiftKey && lower === 'p') { event.preventDefault(); openPalette('files'); return; }
-  if (mod && event.shiftKey && lower === 'f') { event.preventDefault(); showView('search'); return; }
-  if (mod && event.shiftKey && lower === 'h') { event.preventDefault(); openWorkspaceReplace(); return; }
-  if (mod && event.shiftKey && lower === 'e') { event.preventDefault(); showView('explorer'); return; }
-  if (mod && event.shiftKey && lower === 'g') { event.preventDefault(); showView('git'); return; }
-  if (mod && event.shiftKey && lower === 'u') { event.preventDefault(); showView('outline'); return; }
-  if (mod && event.shiftKey && lower === 's') { event.preventDefault(); toggleStickyScroll(); return; }
-  if (mod && event.shiftKey && lower === 'o') { event.preventDefault(); openPalette('symbols'); return; }
-  if (mod && event.altKey && lower === 'o') { event.preventDefault(); openFilesFlow(); return; }
-  if (mod && !event.shiftKey && lower === 'o') { event.preventDefault(); openWorkspaceDialog(); return; }
-  if (mod && !event.shiftKey && lower === 's') { event.preventDefault(); if (event.altKey) saveAll(); else saveFile(); return; }
-  if (mod && !event.shiftKey && lower === 'n') { event.preventDefault(); fileNewFlow(); return; }
-  if (mod && !event.shiftKey && lower === 'w') { event.preventDefault(); closeEntry(currentEntry()); return; }
-  if (mod && !event.shiftKey && lower === 'b') { event.preventDefault(); toggleSidebar(); return; }
-  if (mod && !event.shiftKey && lower === 'j') { event.preventDefault(); togglePanel(); return; }
-  if (mod && (key === '=' || key === '+')) { event.preventDefault(); zoomEditor(1); return; }
-  if (mod && (key === '-' || key === '_')) { event.preventDefault(); zoomEditor(-1); return; }
-  if (mod && key === '0') { event.preventDefault(); zoomEditor(0); return; }
-  if (mod && !event.shiftKey && key === '`') { event.preventDefault(); terminalToggle(); return; }
-  if (mod && key === '\\') { event.preventDefault(); if (event.shiftKey) { editorAction('editor.action.jumpToBracket'); } else { toggleSplit(); } return; }
-  if (mod && key === ',') { event.preventDefault(); openSettings(); return; }
-  if (mod && !event.shiftKey && lower === 'g') { event.preventDefault(); editorAction('editor.action.gotoLine'); return; }
-  if (mod && !event.shiftKey && lower === 'f') { event.preventDefault(); editorAction('actions.find'); return; }
-  if (mod && !event.shiftKey && lower === 'h') { event.preventDefault(); editorAction('editor.action.startFindReplaceAction'); return; }
-  if (event.altKey && event.shiftKey && lower === 'f') { event.preventDefault(); editorAction('editor.action.formatDocument'); return; }
-  if (event.altKey && event.shiftKey && lower === 'a') { event.preventDefault(); editorAction('editor.action.blockComment'); return; }
-  if (mod && event.altKey && lower === 'f') { event.preventDefault(); editorAction('editor.action.formatSelection'); return; }
-  if (mod && !event.shiftKey && lower === 'd') { event.preventDefault(); editorAction('editor.action.addSelectionToNextFindMatch'); return; }
-  if (mod && event.shiftKey && lower === 'l') { event.preventDefault(); editorAction('editor.action.selectHighlights'); return; }
-  if (mod && event.shiftKey && lower === 'k') { event.preventDefault(); editorAction('editor.action.deleteLines'); return; }
-  if (mod && lower === '/') { event.preventDefault(); editorAction('editor.action.toggleComment'); return; }
-  if (mod && key === 'Enter') {
-    if (isTypingTarget(event.target)) return;
-    event.preventDefault();
-    if (event.shiftKey) editorAction('editor.action.insertLineBefore');
-    else editorAction('editor.action.insertLineAfter');
-    return;
-  }
-  if (event.altKey && event.shiftKey && key === 'ArrowDown') { event.preventDefault(); editorAction('editor.action.copyLinesDownAction'); return; }
-  if (event.altKey && event.shiftKey && key === 'ArrowUp') { event.preventDefault(); editorAction('editor.action.copyLinesUpAction'); return; }
-  if (event.altKey && key === 'ArrowDown') { event.preventDefault(); editorAction('editor.action.moveLinesDownAction'); return; }
-  if (event.altKey && key === 'ArrowUp') { event.preventDefault(); editorAction('editor.action.moveLinesUpAction'); return; }
-  if (key === 'F12') { event.preventDefault(); if (event.shiftKey) findLspReferences(); else goToDefinition(); return; }
-  if (key === 'F2') { event.preventDefault(); renameSymbolLsp(); return; }
-  if (key === 'F9') { event.preventDefault(); debugToggleBreakpointAtCursor(); return; }
-  if (S.debug && key === 'F5') { event.preventDefault(); debugContinue(); return; }
-  if (S.debug && key === 'F10') { event.preventDefault(); debugStepOver(); return; }
-  if (S.debug && key === 'F11') { event.preventDefault(); if (event.shiftKey) debugStepOut(); else debugStepIn(); return; }
-  if (key === 'F5') { event.preventDefault(); if (event.shiftKey) stopRun(); else runCurrent(); return; }
-  if (mod && key === 'Tab' && event.shiftKey) { event.preventDefault(); cycleTabs(-1); return; }
-  if (mod && key === 'Tab' && !event.shiftKey) { event.preventDefault(); cycleTabs(1); return; }
-  if (event.altKey && key === 'ArrowLeft') { event.preventDefault(); navBack(); return; }
-  if (event.altKey && key === 'ArrowRight') { event.preventDefault(); navForward(); return; }
-  if (mod && event.shiftKey && lower === 't') { event.preventDefault(); reopenClosedEditor(); return; }
+  const chord = PB.keyFromEvent(event);
+  if (!chord) return;
+  const binding = PB.findKeyBinding(PB.effectiveKeybindings(settings().keybindings), chord);
+  if (!binding) return;
+  if ((binding.id === 'editor.insertLineBefore' || binding.id === 'editor.insertLineAfter') && isTypingTarget(event.target)) return;
+  event.preventDefault();
+  dispatchKeyBinding(binding.id);
 }
 
 /* ---------------- init ---------------- */
@@ -5978,6 +4189,7 @@ async function restoreSession() {
   let workspace = session && session.workspace ? session.workspace : (S.state && S.state.lastFolder);
   if (cli && cli.isDir) workspace = cli.path;
   if (workspace) await openWorkspacePath(workspace);
+  if (S.root) await restoreExtraRoots();
 
   if (S.state.gitMessage) $('commitMessage').value = S.state.gitMessage;
 

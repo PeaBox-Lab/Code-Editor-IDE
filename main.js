@@ -11,6 +11,7 @@ const http = require('http');
 const https = require('https');
 const { spawn, execFile } = require('child_process');
 const { StringDecoder } = require('string_decoder');
+const { pathToFileURL } = require('url');
 const writeFileAtomic = require('write-file-atomic');
 const PB = require('./shared');
 
@@ -129,7 +130,7 @@ function writeState(raw) {
 }
 
 function registerStatePaths(state) {
-  const dirs = [state.lastFolder].concat(state.recent || []);
+  const dirs = [state.lastFolder].concat(state.roots || [], state.recent || []);
   for (const d of dirs) {
     try { if (d && isDir(d)) registerRoot(d); } catch { /* ignore stale */ }
   }
@@ -564,6 +565,14 @@ ipcMain.handle('dialog:file', async () => {
   return paths;
 });
 
+/* Settings sync handlers live in main/settings-sync.js. The six renderer-facing
+   channels and native-dialog authorization rules are enforced by the validator. */
+require('./main/settings-sync').registerSettingsSyncIpc({
+  ipcMain, dialog, app, fs, path, PB, writeFileAtomic,
+  getWindow: () => win,
+  userDir, normKey, real, isDir, isFile, isInside, addAllowed, git, readState
+});
+
 /* ---------------- IPC: workspace ---------------- */
 
 ipcMain.handle('workspace:choose', async () => {
@@ -582,7 +591,7 @@ ipcMain.handle('workspace:load', async (_, dir) => {
   }
   if (!known) {
     const st = readState();
-    const candidates = [st.lastFolder].concat(st.recent || []);
+    const candidates = [st.lastFolder].concat(st.roots || [], st.recent || []);
     for (const candidate of candidates) {
       try {
         if (candidate && normKey(real(candidate)) === normKey(rp)) { known = true; break; }
@@ -1175,6 +1184,45 @@ ipcMain.handle('run:check', async (_, exe) => {
   return { ok: res.code === 0, code: res.code, text: (res.stdout || res.stderr || '').trim(), timedOut: res.timedOut };
 });
 
+// Formatters are resolved from the bundled profile registry, never from
+// renderer-supplied command strings. The buffer is formatted in a temporary
+// file beside the target so unsaved edits are never silently overwritten.
+ipcMain.handle('format:text', async (_, payload) => {
+  const profileId = String((payload && payload.profileId) || '').trim();
+  const profile = PB.languageProfiles().find((p) => p.id === profileId);
+  if (!profile || !profile.formatter) {
+    return { ok: false, error: 'No formatter is bundled for profile: ' + profileId };
+  }
+  const file = assertAllowed(payload && payload.file);
+  const cwd = payload && payload.cwd ? assertWorkspaceDir(payload.cwd) : path.dirname(file);
+  const source = payload && payload.text;
+  if (typeof source !== 'string') return { ok: false, error: 'No buffer was supplied to format.' };
+  if (Buffer.byteLength(source, 'utf8') > 8 * 1024 * 1024) {
+    return { ok: false, error: 'Buffer is too large to format on save.' };
+  }
+
+  const tmp = path.join(path.dirname(file), '.peabox-format-' + crypto.randomBytes(8).toString('hex') + path.extname(file));
+  let written = false;
+  try {
+    await writeFileAtomic(tmp, source, { encoding: 'utf8', fsync: true, mode: 0o600 });
+    written = true;
+    const args = profile.formatter.args.concat([tmp]);
+    const res = await runProcess(profile.formatter.command, args, { cwd, timeout: 20000 });
+    if (res.code !== 0) {
+      const diagnostic = ((res.stdout || '') + '\n' + (res.stderr || '')).trim();
+      return {
+        ok: false,
+        code: res.code,
+        error: diagnostic || 'Formatter exited with code ' + res.code,
+        timedOut: res.timedOut
+      };
+    }
+    return { ok: true, code: 0, profileId, file, text: await fsp.readFile(tmp, 'utf8') };
+  } finally {
+    if (written) { try { await fsp.rm(tmp, { force: true }); } catch { /* ignore */ } }
+  }
+});
+
 ipcMain.handle('problems:check', async (_, payload) => {
   const file = assertAllowed(payload && payload.file);
   const lang = String((payload && payload.lang) || PB.normalizeLanguage(file));
@@ -1306,24 +1354,48 @@ ipcMain.handle('terminal:kill', (_, id) => {
 const lspServers = new Map();
 let lspSeq = 0;
 
+function withTimeout(promise, ms, message) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); })
+  ]);
+}
+
+function lspInitParams(cwd) {
+  const rootUri = cwd ? pathToFileURL(cwd).href : null;
+  return {
+    processId: process.pid,
+    rootUri: rootUri,
+    capabilities: {
+      workspace: { workspaceFolders: true },
+      textDocument: {
+        completion: { completionItem: { snippetSupport: true } },
+        hover: { contentFormat: ['markdown', 'plaintext'] }
+      }
+    },
+    workspaceFolders: rootUri ? [{ uri: rootUri, name: path.basename(cwd) }] : null
+  };
+}
+
 function startLspServer(payload) {
   const id = String((payload && payload.id) || ('lsp-' + ++lspSeq));
   const command = String((payload && payload.command) || '').trim();
   const args = Array.isArray(payload && payload.args) ? payload.args.map((x) => String(x)) : [];
   if (!command) return { ok: false, error: 'LSP server command is required.' };
   const existing = lspServers.get(id);
-  if (existing) return { ok: true, id, alreadyRunning: true };
+  if (existing) return { ok: true, id, alreadyRunning: true, capabilities: existing.capabilities || {} };
 
   const cwd = payload && payload.cwd ? registeredRoot(payload.cwd) : app.getPath('home');
   const child = spawn(command, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-  const server = { id, command, args, cwd, alive: true, capabilities: null, client: null };
+  const server = { id, command, args, cwd, child, alive: true, capabilities: null, client: null };
   const client = PB.createLspClient({ write: (s) => { try { child.stdin.write(s); } catch { /* ignore */ } } });
   server.client = client;
   lspServers.set(id, server);
 
   child.stdout.on('data', (data) => client.onData(String(data)));
   child.stderr.on('data', (data) => { /* stderr is consumed by protocol later */ });
-  child.on('exit', (code) => { server.alive = false; lspServers.delete(id); });
+  child.on('exit', () => { server.alive = false; lspServers.delete(id); });
   client.onNotification((msg) => {
     const m = msg && msg.method;
     if (!m) return;
@@ -1335,11 +1407,22 @@ function startLspServer(payload) {
   return { ok: true, id, command, args, cwd };
 }
 
+function stopLspServer(id) {
+  const server = lspServers.get(id);
+  if (!server) return { ok: false, error: 'No LSP server registered with id: ' + id };
+  server.alive = false;
+  try { server.client.notify('exit', null); } catch { /* ignore */ }
+  lspServers.delete(id);
+  try { if (server.child) server.child.kill(); } catch { /* ignore */ }
+  return { ok: true, id };
+}
+
 ipcMain.handle('lsp:start', async (_, payload) => {
   const res = startLspServer(payload);
   if (!res.ok) return res;
   const id = res.id;
-  if (lspServers.get(id)?.alive) return { ok: true, id, alreadyRunning: true };
+  if (res.alreadyRunning) return { ok: true, id, alreadyRunning: true, capabilities: res.capabilities };
+
   await new Promise((resolve) => {
     let settled = false;
     const check = () => { if (!lspServers.get(id)?.alive) { if (!settled) { settled = true; resolve(true); } } };
@@ -1349,20 +1432,31 @@ ipcMain.handle('lsp:start', async (_, payload) => {
   });
   const server = lspServers.get(id);
   if (!server || !server.alive) return { ok: false, id, error: 'LSP server exited during startup.' };
-  return { ok: true, id, command: server.command, args: server.args, cwd: String(server.cwd) };
+
+  try {
+    const init = await withTimeout(
+      server.client.request('initialize', lspInitParams(server.cwd)),
+      5000,
+      'LSP initialize timed out.'
+    );
+    server.capabilities = (init && init.capabilities) || {};
+    server.client.notify('initialized', {});
+  } catch (err) {
+    stopLspServer(id);
+    return { ok: false, id, error: err.message };
+  }
+  return {
+    ok: true,
+    id,
+    command: server.command,
+    args: server.args,
+    cwd: String(server.cwd),
+    capabilities: server.capabilities
+  };
 });
 
 ipcMain.handle('lsp:stop', async (_, payload) => {
-  const id = String((payload && payload.id) || '');
-  const server = lspServers.get(id);
-  if (!server) return { ok: false, error: 'No LSP server registered with id: ' + id };
-  server.alive = false;
-  try { server.client.notify('shutdown', {}); } catch { /* ignore */ }
-  try { server.client.notify('exit', null); } catch { /* ignore */ }
-  try { server.client.write(JSON.stringify({ jsonrpc: '2.0', id: null, method: 'shutdown', params: {} })); } catch { /* ignore */ }
-  lspServers.delete(id);
-  try { server.child.kill(); } catch { /* ignore */ }
-  return { ok: true, id };
+  return stopLspServer(String((payload && payload.id) || ''));
 });
 
 ipcMain.handle('lsp:request', async (_, payload) => {
@@ -1386,7 +1480,9 @@ ipcMain.handle('lsp:notify', async (_, payload) => {
 });
 
 ipcMain.handle('lsp:list', async () => {
-  const servers = Array.from(lspServers.entries()).map(([id, s]) => ({ id, command: s.command, args: s.args, alive: s.alive }));
+  const servers = Array.from(lspServers.entries()).map(([id, s]) => ({
+    id, command: s.command, args: s.args, alive: s.alive, capabilities: s.capabilities || {}
+  }));
   return { servers };
 });
 

@@ -1,4 +1,4 @@
-# PeaBox IDE v0.23.1
+# PeaBox IDE v0.26.14
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -29,7 +29,11 @@ cannot install software.
   Replace in files previews every match before applying and reloads affected tabs.
 - **Palette & navigation** — `Ctrl+P` fuzzy-searches files, `Ctrl+Shift+P` runs
   commands, `Ctrl+Shift+O` jumps to symbols. Back/forward navigation, reopen
-  closed editor, breadcrumbs and a recent-folders welcome screen.
+  closed editor, breadcrumbs and a recent-folders welcome screen. Workbench
+  keybindings are editable with conflict detection and JSON import/export.
+  Settings profiles (Default, Work, Personal, Education plus custom ones) can be
+  switched instantly and synced through a local JSON file or a local Git repo.
+  Git sync commits only the settings file and never exports provider keys.
 - **Source control** — branching, staging, per-file and per-hunk stage/unstage/
   discard, commit and amend, stash browser, fetch/pull/push, diff and hunk diff,
   file history, blame compare and inline blame. Git uses argument arrays with
@@ -40,10 +44,15 @@ cannot install software.
 - **Terminal** — multiple xterm.js sessions backed by node-pty, tabs, resize
   handling, automatic fit and SSH connection helper.
 - **Language support** — built-in Monaco workers provide immediate JS/TS, JSON,
-  CSS and HTML completions and diagnostics. Start LSP servers for completion,
-  hover, signature help, go-to-definition, references, rename, code actions and
-  inlay hints. Diagnostics appear in the Problems view. DAP debugging supports
-  breakpoints, stepping, variables, call stack and a paused-line highlight.
+  CSS and HTML completions and diagnostics. **Language Profiles** detect the
+  languages in a workspace and offer a one-click LSP start for JS/TS, Python,
+  Go, Rust, C/C++, C#, Java, PHP, Ruby, SQL and Shell/YAML. Check a runtime
+  version or place an install command in the terminal for review before running it.
+  Optional profile formatters (Prettier, Ruff, gofmt, rustfmt, clang-format and
+  others) can run on save from a bundled, allow-listed registry. LSP adds
+  completion, hover, signature help, go-to-definition, references, rename, code
+  actions and inlay hints. Diagnostics appear in the Problems view. DAP debugging
+  supports breakpoints, stepping, variables, call stack and a paused-line highlight.
 - **AI (opt-in)** — eight providers including OpenAI, Anthropic, Google,
   OpenRouter, HuggingFace, Azure Foundry and local Ollama. Inline completions,
   chat, file creation, project scaffolding, current-file editing and README
@@ -58,6 +67,8 @@ cannot install software.
 - **Security** — sandboxed renderer, context isolation, strict CSP, path
   confinement to workspace roots, atomic writes, shell-free process execution,
   encrypted keys and a static validator that enforces these rules in CI.
+  Release builds support Windows Authenticode, macOS notarization and Linux GPG
+  signatures; credentials stay in CI secrets, never in the repo.
 
 ## Quick start
 
@@ -82,6 +93,7 @@ npm start
 | Command palette | `Ctrl+Shift+P` |
 | Go to symbol | `Ctrl+Shift+O` |
 | Open folder / open file | `Ctrl+O` / `Ctrl+Alt+O` |
+| Switch recent workspace | `Ctrl+Alt+P` (or type `%` in quick open) |
 | New file / save / save all | `Ctrl+N` / `Ctrl+S` / `Ctrl+Alt+S` |
 | Close editor | `Ctrl+W` |
 | Sidebar / panel / terminal | `Ctrl+B` / `Ctrl+J` / ``Ctrl+` `` |
@@ -97,8 +109,9 @@ npm start
 
 ## Requirements
 
-- **Packaged builds:** Windows 10/11 x64 (portable and zip). macOS and Linux
-  packages are planned in Phase 3 of `ROADMAP.md`.
+- **Packaged builds:** Windows 10/11 x64 (portable and zip). macOS DMG/ZIP and
+  Linux AppImage/deb build scripts are included; publishable signed artifacts
+  arrive in Phase 3 of `ROADMAP.md`.
 - **Source mode:** Windows, macOS or Linux with Node.js 20+ and npm 10+.
 - `node-pty` ships a prebuilt binary verified against the bundled Electron
   runtime; `tools/postinstall.js` checks it and only attempts a source rebuild
@@ -109,6 +122,8 @@ npm start
 - `ROADMAP.md` — the full phased plan from v0.23.0 to v1.0
 - `CHANGELOG.md` — release history
 - `CONTRIBUTING.md` — ground rules and development workflow
+- `SIGNING.md` — release signing and notarization setup for all platforms
+- `docs/zero-setup.md` — honest comparison and reproducible demo links
 - `AUDIT.md`, `AUDIT_REPORT.md`, `FINAL_AUDIT.md` — historical quality reviews
 - `RELEASE_NOTES_v0.16.0.md`, `RELEASE_NOTES_v0.17.0.md` — older release notes
 
@@ -120,7 +135,14 @@ npm run test:unit    :: node:test suite for shared helpers
 npm run test:e2e     :: Playwright Electron smoke test
 npm run lint         :: ESLint 9 flat config
 npm run test         :: validate + unit tests
-npm run build        :: validate + unit tests + Windows portable/zip in dist/
+npm run signing:check :: report configured signing credentials (no secrets shown)
+npm run build        :: validate + unit tests + Windows portable/zip/installer in dist/
+npm run build:win    :: Windows portable/zip
+npm run build:win-installer :: Windows NSIS installer (signed when configured)
+npm run build:mac    :: macOS signed/notarized DMG/ZIP (requires credentials)
+npm run build:mac-unsigned :: macOS unsigned verification build
+npm run build:linux  :: Linux AppImage/deb (adds .asc signatures when configured)
+npm run demo:capture :: regenerate docs/demo GIF and MP4 (needs ffmpeg)
 npm run audit        :: npm audit --omit=dev
 ```
 
@@ -129,14 +151,27 @@ npm run audit        :: npm audit --omit=dev
 | File | Purpose |
 | --- | --- |
 | `main.js` | Electron main process: window, persistence, IPC, filesystem, Git, runtimes, terminals, LSP/DAP, AI, recovery |
+| `main/settings-sync.js` | Settings export/import and Git sync IPC, with dialog-based repository authorization |
 | `preload.js` | Context-isolated bridge exposing the namespaced `window.api` |
-| `renderer.js` | Editor UI: Monaco, explorer, tabs, search, Git, run, debug, AI, palette, settings |
+| `renderer/dom.js` | Classic-script DOM helpers in the `window.PeaBoxRenderer` namespace |
+| `renderer/context.js` | Shared session state and core accessors for renderer modules |
+| `renderer/modal.js` | Reusable modal, confirmation and input dialog helpers |
+| `renderer/paths.js` | Shared relative-path and path-comparison helpers |
+| `renderer/search.js` | Workspace search, replace preview and highlighted results |
+| `renderer/git.js` | Git status, tree badges, changes, diffs, hunks, history, branches and commits |
+| `renderer/git-gutter.js` | Git diff gutter decorations and inline/hover blame |
+| `renderer/lsp.js` | Language profiles, LSP servers, Monaco providers and symbol navigation |
+| `renderer/ai.js` | AI completions, chat, provider keys, file creation and scaffolding |
+| `renderer/debug.js` | DAP sessions, debugger controls, stack/variables and Monaco breakpoints |
+| `renderer.js` | Editor UI boot entry: Monaco, explorer, tabs, Git wiring, run, palette, settings |
 | `shared.js` | Dependency-free UMD helpers shared by main, renderer and tests |
 | `index.html` / `style.css` | Markup, icon sprite and design system |
 | `tests/unit.test.js` | Unit coverage for helpers, Git parsing, fuzzy matching, LSP framing, command builders |
 | `tests/electron.spec.js` | End-to-end smoke test including terminal and task flows |
 | `tools/validate.js` | Static architectural and security validation |
 | `tools/postinstall.js` | node-pty prebuild probe with non-fatal rebuild fallback |
+| `tools/capture-demo.js` | Reproducible Playwright demo capture encoded with ffmpeg |
+| `.github/workflows/ci.yml` | Windows/macOS/Linux test and build matrix |
 
 ### Architecture
 
