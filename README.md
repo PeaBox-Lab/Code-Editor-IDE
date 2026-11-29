@@ -1,4 +1,4 @@
-# PeaBox IDE v0.26.22
+# PeaBox IDE v0.26.23
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -171,6 +171,7 @@ npm run audit        :: npm audit --omit=dev
 | `renderer/runtime.js` | Run, output/problems and terminal panels |
 | `renderer/editor-tools.js` | Compare/diff, snippets, transforms, split editor and view toggles |
 | `renderer/commands.js` | Command registry, file index, command palette and outline symbols |
+| `renderer/shell-support.js` | Context menu, external-change reconciliation, close prompts and status helpers |
 | `renderer.js` | Editor UI boot entry: menu commands, keyboard, lifecycle and startup |
 | `shared.js` | Dependency-free UMD helpers shared by main, renderer and tests |
 | `index.html` / `style.css` | Markup, icon sprite and design system |

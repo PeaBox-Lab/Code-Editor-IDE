@@ -20,8 +20,9 @@ const REQUIRED = [
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
   'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
-  'renderer/editor-tools.js', 'renderer/commands.js', 'renderer.js',
-  'shared.js', 'index.html', 'style.css', 'package.json',
+  'renderer/editor-tools.js', 'renderer/commands.js',
+  'renderer/shell-support.js', 'renderer.js', 'shared.js', 'index.html',
+  'style.css', 'package.json',
   '.github/workflows/ci.yml'
 ];
 
@@ -43,8 +44,9 @@ const SCRIPTS = [
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
   'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
-  'renderer/editor-tools.js', 'renderer/commands.js', 'renderer.js',
-  'shared.js', 'tools/validate.js', 'tools/postinstall.js',
+  'renderer/editor-tools.js', 'renderer/commands.js',
+  'renderer/shell-support.js', 'renderer.js', 'shared.js',
+  'tools/validate.js', 'tools/postinstall.js',
   'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
 ];
 for (const file of SCRIPTS) {
@@ -67,7 +69,7 @@ const RENDERER_MODULES = [
   'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
   'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
   'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer.js'
+  'renderer/shell-support.js', 'renderer.js'
 ];
 const renderer = RENDERER_MODULES.map(read).join('\n');
 const preload = read('preload.js');
@@ -83,10 +85,10 @@ const scriptOrder = [
   'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
   'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
   'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer.js'
+  'renderer/shell-support.js', 'renderer.js'
 ].map((file) => html.indexOf('src="' + file + '"'));
 if (!scriptOrder.every((index, i) => index >= 0 && (i === 0 || index > scriptOrder[i - 1]))) {
-  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, then renderer.js.');
+  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, shell-support, then renderer.js.');
 }
 
 const hostMatch = read('renderer.js').match(/window\.PeaBoxRenderer\.host\s*=\s*\{([\s\S]*?)\};/);
@@ -300,6 +302,21 @@ else {
   for (const name of commandsExports) {
     if (!new RegExp('\\b' + name + '\\b').test(commandsExportMatch[1])) {
       problems.push('Renderer Commands module is missing export: ' + name);
+    }
+  }
+}
+
+const shellSupportExportMatch = read('renderer/shell-support.js').match(/ns\.shellSupport\s*=\s*\{([\s\S]*?)\};/);
+const shellSupportExports = [
+  'hideContextMenu', 'showContextMenu', 'reloadEntry', 'showConflict',
+  'onFileChanged', 'checkExternalChangesOnFocus', 'updateEncodingStatus',
+  'handleCloseRequest'
+];
+if (!shellSupportExportMatch) problems.push('renderer/shell-support.js must export window.PeaBoxRenderer.shellSupport.');
+else {
+  for (const name of shellSupportExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(shellSupportExportMatch[1])) {
+      problems.push('Renderer Shell Support module is missing export: ' + name);
     }
   }
 }

@@ -7,6 +7,24 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.26.23] — 2026-11-29
+
+### Added
+
+- `renderer/shell-support.js` owns the context menu, external file-change
+  reconciliation, unsaved-close prompts and encoding/EOL status helpers. These
+  callbacks are consumed through the validated `window.PeaBoxRenderer.host`
+  bridge.
+
+### Changed
+
+- `renderer.js` now consumes the Shell Support module instead of defining those
+  context, reconciliation and close flows locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → Workspace → Explorer → Tabs → Settings →
+  Runtime → Editor Tools → Commands → Shell Support → boot load order and Shell
+  Support exports.
+
 ## [0.26.22] — 2026-11-29
 
 ### Added
@@ -557,6 +575,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.26.23]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.23
 [0.26.22]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.22
 [0.26.21]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.21
 [0.26.20]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.20
