@@ -18,8 +18,10 @@ const REQUIRED = [
   'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
-  'renderer/core.js', 'renderer.js', 'shared.js', 'index.html',
-  'style.css', 'package.json',
+  'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
+  'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
+  'renderer/editor-tools.js', 'renderer/commands.js', 'renderer.js',
+  'shared.js', 'index.html', 'style.css', 'package.json',
   '.github/workflows/ci.yml'
 ];
 
@@ -39,8 +41,10 @@ const SCRIPTS = [
   'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
-  'renderer/core.js', 'renderer.js', 'shared.js',
-  'tools/validate.js', 'tools/postinstall.js',
+  'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
+  'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
+  'renderer/editor-tools.js', 'renderer/commands.js', 'renderer.js',
+  'shared.js', 'tools/validate.js', 'tools/postinstall.js',
   'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
 ];
 for (const file of SCRIPTS) {
@@ -60,7 +64,10 @@ const RENDERER_MODULES = [
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js',
   'renderer/paths.js', 'renderer/search.js', 'renderer/git.js',
   'renderer/git-gutter.js', 'renderer/lsp.js', 'renderer/ai.js',
-  'renderer/debug.js', 'renderer/core.js', 'renderer.js'
+  'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
+  'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
+  'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
+  'renderer.js'
 ];
 const renderer = RENDERER_MODULES.map(read).join('\n');
 const preload = read('preload.js');
@@ -73,10 +80,13 @@ const scriptOrder = [
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js',
   'renderer/paths.js', 'renderer/search.js', 'renderer/git.js',
   'renderer/git-gutter.js', 'renderer/lsp.js', 'renderer/ai.js',
-  'renderer/debug.js', 'renderer/core.js', 'renderer.js'
+  'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
+  'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
+  'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
+  'renderer.js'
 ].map((file) => html.indexOf('src="' + file + '"'));
 if (!scriptOrder.every((index, i) => index >= 0 && (i === 0 || index > scriptOrder[i - 1]))) {
-  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, then renderer.js.');
+  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, then renderer.js.');
 }
 
 const hostMatch = read('renderer.js').match(/window\.PeaBoxRenderer\.host\s*=\s*\{([\s\S]*?)\};/);
@@ -85,7 +95,13 @@ const hostCallbacks = [
   'maybeRefreshGit', 'openVirtual', 'showOutput', 'persistSoon', 'scheduleGitGutter',
   'ensureFileIndex', 'createTerminal', 'showPanel',
   'settingsRow', 'textInput', 'checkbox', 'selectInput',
-  'refreshGit', 'activateEntry', 'fitTerminal', 'terminalTheme'
+  'refreshGit', 'activateEntry', 'fitTerminal', 'terminalTheme', 'sessionSoon',
+  'resolvedMonacoTheme', 'toggleBreakpoint', 'updateEncodingStatus',
+  'exitCompare', 'stopDebugSession', 'renderExplorer', 'hideContextMenu',
+  'refreshBranches', 'closeEntry', 'saveFile', 'showContextMenu',
+  'syncSplitModel', 'refreshOutline', 'editorAction', 'openLargeFileViewer',
+  'openMarkdownPreview', 'generateDocsFlow', 'stashBrowserFlow', 'toggleZenMode',
+  'toggleVimMode', 'deployFlow', 'sshConnectFlow', 'runTaskFlow'
 ];
 if (!hostMatch) problems.push('renderer.js must register window.PeaBoxRenderer.host.');
 else {
@@ -180,6 +196,110 @@ else {
   for (const name of coreExports) {
     if (!new RegExp('\\b' + name + '\\b').test(coreExportMatch[1])) {
       problems.push('Renderer Core module is missing export: ' + name);
+    }
+  }
+}
+
+const workspaceExportMatch = read('renderer/workspace.js').match(/ns\.workspace\s*=\s*\{([\s\S]*?)\};/);
+const workspaceExports = [
+  'initMonaco', 'updateStatus', 'updateDirtyStatus', 'syncWelcome',
+  'openWorkspaceDialog', 'addRootFolder', 'removeRoot', 'openWorkspacePath',
+  'openRecent', 'restoreExtraRoots', 'renderRecent'
+];
+if (!workspaceExportMatch) problems.push('renderer/workspace.js must export window.PeaBoxRenderer.workspace.');
+else {
+  for (const name of workspaceExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(workspaceExportMatch[1])) {
+      problems.push('Renderer Workspace module is missing export: ' + name);
+    }
+  }
+}
+
+const explorerExportMatch = read('renderer/explorer.js').match(/ns\.explorer\s*=\s*\{([\s\S]*?)\};/);
+const explorerExports = [
+  'renderExplorer', 'loadChildren', 'refreshExplorer', 'copyText',
+  'createFileFlow', 'createFolderFlow', 'fileNewFlow', 'openFilesFlow',
+  'renameNode', 'deleteNode'
+];
+if (!explorerExportMatch) problems.push('renderer/explorer.js must export window.PeaBoxRenderer.explorer.');
+else {
+  for (const name of explorerExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(explorerExportMatch[1])) {
+      problems.push('Renderer Explorer module is missing export: ' + name);
+    }
+  }
+}
+
+const tabsExportMatch = read('renderer/tabs.js').match(/ns\.tabs\s*=\s*\{([\s\S]*?)\};/);
+const tabsExports = [
+  'renderTabs', 'updateTab', 'revealInExplorer', 'syncEditorState',
+  'activateEntry', 'openVirtual', 'openFile', 'saveFile', 'saveAll',
+  'closeEntry', 'closeAll'
+];
+if (!tabsExportMatch) problems.push('renderer/tabs.js must export window.PeaBoxRenderer.tabs.');
+else {
+  for (const name of tabsExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(tabsExportMatch[1])) {
+      problems.push('Renderer Tabs module is missing export: ' + name);
+    }
+  }
+}
+
+const settingsExportMatch = read('renderer/settings.js').match(/ns\.settings\s*=\s*\{([\s\S]*?)\};/);
+const settingsExports = [
+  'settingsRow', 'textInput', 'checkbox', 'selectInput', 'openSettings',
+  'importKeybindingsFlow', 'showShortcuts', 'offerRecovery'
+];
+if (!settingsExportMatch) problems.push('renderer/settings.js must export window.PeaBoxRenderer.settings.');
+else {
+  for (const name of settingsExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(settingsExportMatch[1])) {
+      problems.push('Renderer Settings module is missing export: ' + name);
+    }
+  }
+}
+
+const runtimeExportMatch = read('renderer/runtime.js').match(/ns\.runtime\s*=\s*\{([\s\S]*?)\};/);
+const runtimeExports = [
+  'bindRun', 'runCurrent', 'stopRun', 'runProblemsCheck', 'renderProblems',
+  'showOutput', 'showPanel', 'togglePanel', 'createTerminal', 'fitTerminal',
+  'terminalTheme', 'onRunOutput', 'onRunExit', 'onTerminalData', 'onTerminalExit'
+];
+if (!runtimeExportMatch) problems.push('renderer/runtime.js must export window.PeaBoxRenderer.runtime.');
+else {
+  for (const name of runtimeExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(runtimeExportMatch[1])) {
+      problems.push('Renderer Runtime module is missing export: ' + name);
+    }
+  }
+}
+
+const editorToolsExportMatch = read('renderer/editor-tools.js').match(/ns\.editorTools\s*=\s*\{([\s\S]*?)\};/);
+const editorToolsExports = [
+  'toggleFormatOnSave', 'toggleWordWrap', 'toggleStickyScroll', 'editorOptions',
+  'toggleSplit', 'syncSplitModel', 'compareFilesFlow', 'compareBranchesFlow',
+  'openCompare', 'exitCompare', 'applyTextTransform', 'insertSnippetFlow',
+  'insertSnippet', 'editorAction', 'toggleTheme', 'zoomEditor', 'terminalToggle'
+];
+if (!editorToolsExportMatch) problems.push('renderer/editor-tools.js must export window.PeaBoxRenderer.editorTools.');
+else {
+  for (const name of editorToolsExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(editorToolsExportMatch[1])) {
+      problems.push('Renderer Editor Tools module is missing export: ' + name);
+    }
+  }
+}
+
+const commandsExportMatch = read('renderer/commands.js').match(/ns\.commands\s*=\s*\{([\s\S]*?)\};/);
+const commandsExports = [
+  'ensureFileIndex', 'commandList', 'refreshOutline', 'openPalette',
+  'closePalette', 'bindPalette', 'renderPalette', 'paletteMove', 'paletteAccept'
+];
+if (!commandsExportMatch) problems.push('renderer/commands.js must export window.PeaBoxRenderer.commands.');
+else {
+  for (const name of commandsExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(commandsExportMatch[1])) {
+      problems.push('Renderer Commands module is missing export: ' + name);
     }
   }
 }

@@ -7,6 +7,125 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.26.22] — 2026-11-29
+
+### Added
+
+- `renderer/commands.js` owns the command registry, workspace file index,
+  command palette, quick open, symbol/workspace palette items and outline
+  symbol rendering. Boot-entry-only helpers are resolved through the validated
+  `window.PeaBoxRenderer.host` bridge.
+
+### Changed
+
+- `renderer.js` now consumes the Commands module instead of defining the
+  command list and palette locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → Workspace → Explorer → Tabs → Settings →
+  Runtime → Editor Tools → Commands → boot load order, Commands exports and the
+  expanded boot-helper host contract.
+
+## [0.26.21] — 2026-11-28
+
+### Added
+
+- `renderer/editor-tools.js` owns compare/diff flows, snippet insertion, text
+  transforms, split editor, theme/zoom toggles and terminal toggling. Editor
+  state, modal and runtime callbacks are consumed from validated renderer
+  module namespaces.
+
+### Changed
+
+- `renderer.js` now consumes the Editor Tools module instead of defining those
+  compare, snippet, transform and view-toggle flows locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → Workspace → Explorer → Tabs → Settings →
+  Runtime → Editor Tools → boot load order and Editor Tools exports.
+
+## [0.26.20] — 2026-11-28
+
+### Added
+
+- `renderer/runtime.js` owns run execution, run stdin, output and problems
+  panels, and the xterm terminal lifecycle. Editor and theme callbacks are
+  consumed from the validated renderer module namespaces.
+
+### Changed
+
+- `renderer.js` now consumes the Runtime module instead of defining those run,
+  problems and terminal flows locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → Workspace → Explorer → Tabs → Settings →
+  Runtime → boot load order and Runtime exports.
+
+## [0.26.19] — 2026-11-28
+
+### Added
+
+- `renderer/settings.js` owns settings, profiles, local/Git sync, runtime
+  checks, keybindings and unsaved-work recovery. Terminal theme and fit
+  callbacks are resolved through the validated `window.PeaBoxRenderer.host`
+  bridge.
+
+### Changed
+
+- `renderer.js` now consumes the Settings module instead of defining those
+  settings, shortcuts and recovery flows locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → Workspace → Explorer → Tabs → Settings →
+  boot load order and Settings exports.
+
+## [0.26.18] — 2026-11-28
+
+### Added
+
+- `renderer/tabs.js` owns editor tabs, breadcrumbs, file open/preview, save/
+  close lifecycles, dirty tracking and conflict handling. Compare, outline,
+  command, recovery and context-menu callbacks are resolved through the
+  validated `window.PeaBoxRenderer.host` bridge.
+
+### Changed
+
+- `renderer.js` now consumes the Tabs module instead of defining those editor
+  entry flows locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → Workspace → Explorer → Tabs → boot load
+  order, required host callbacks and Tabs exports.
+
+## [0.26.17] — 2026-11-28
+
+### Added
+
+- `renderer/explorer.js` owns the explorer tree, Git badges, file/folder
+  creation, rename/delete flows and reveal-in-explorer actions. File open/save/
+  close and context-menu callbacks are resolved through the validated
+  `window.PeaBoxRenderer.host` bridge.
+
+### Changed
+
+- `renderer.js` now consumes the Explorer module instead of defining those
+  explorer flows locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → Workspace → Explorer → boot load order,
+  required host callbacks and Explorer exports.
+
+## [0.26.16] — 2026-11-28
+
+### Added
+
+- `renderer/workspace.js` owns Monaco bootstrap, editor status helpers,
+  workspace loading and multi-root/recent-project lifecycle. Explorer, compare,
+  debug, Git and shell callbacks are resolved through the validated
+  `window.PeaBoxRenderer.host` bridge.
+
+### Changed
+
+- `renderer.js` now consumes the Workspace module instead of defining those
+  editor and workspace flows locally.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → Workspace → boot load order, required host
+  callbacks and Workspace exports.
+
 ## [0.26.15] — 2026-11-28
 
 ### Added
@@ -438,6 +557,13 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.26.22]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.22
+[0.26.21]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.21
+[0.26.20]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.20
+[0.26.19]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.19
+[0.26.18]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.18
+[0.26.17]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.17
+[0.26.16]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.16
 [0.26.15]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.15
 [0.26.14]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.14
 [0.26.13]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.13

@@ -1,4 +1,4 @@
-# PeaBox IDE v0.26.15
+# PeaBox IDE v0.26.22
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -164,7 +164,14 @@ npm run audit        :: npm audit --omit=dev
 | `renderer/ai.js` | AI completions, chat, provider keys, file creation and scaffolding |
 | `renderer/debug.js` | DAP sessions, debugger controls, stack/variables and Monaco breakpoints |
 | `renderer/core.js` | Theme, layout, persistence, navigation history and view switching |
-| `renderer.js` | Editor UI boot entry: Monaco, explorer, tabs, run, problems, palette, settings |
+| `renderer/workspace.js` | Monaco bootstrap, editor status helpers and workspace/recent-project lifecycle |
+| `renderer/explorer.js` | Explorer tree, Git badges, file/folder creation, rename/delete and reveal actions |
+| `renderer/tabs.js` | Editor tabs, breadcrumbs, file open/save/close, previews and dirty tracking |
+| `renderer/settings.js` | Settings, profiles, sync, keybindings and unsaved-work recovery |
+| `renderer/runtime.js` | Run, output/problems and terminal panels |
+| `renderer/editor-tools.js` | Compare/diff, snippets, transforms, split editor and view toggles |
+| `renderer/commands.js` | Command registry, file index, command palette and outline symbols |
+| `renderer.js` | Editor UI boot entry: menu commands, keyboard, lifecycle and startup |
 | `shared.js` | Dependency-free UMD helpers shared by main, renderer and tests |
 | `index.html` / `style.css` | Markup, icon sprite and design system |
 | `tests/unit.test.js` | Unit coverage for helpers, Git parsing, fuzzy matching, LSP framing, command builders |

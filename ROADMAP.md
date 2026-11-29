@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.26.15 · **Updated:** 28 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.26.22 · **Updated:** 29 Nov 2026
 
 ## Product thesis
 
@@ -75,8 +75,8 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 - [x] Named theme registry and live-preview theme picker.
 - Replace non-core extras (Vim, notes, deploy, SSH) with bundled first-party plugins once the SDK exists (Phase 4).
 
-### v0.26 — Safety net & modularization (v0.26.15 in progress)
-- Split `renderer.js` into `renderer/core`, `renderer/git`, `renderer/search`, `renderer/lsp`, `renderer/ai`, `renderer/debug` while keeping the validator as the contract.
+### v0.26 — Safety net & modularization (v0.26.22 in progress)
+- Split `renderer.js` into `renderer/core`, `renderer/workspace`, `renderer/explorer`, `renderer/tabs`, `renderer/settings`, `renderer/runtime`, `renderer/editor-tools`, `renderer/commands`, `renderer/git`, `renderer/search`, `renderer/lsp`, `renderer/ai`, `renderer/debug` while keeping the validator as the contract.
 - [x] Classic-script renderer namespace, DOM helper module and load-order contract.
 - [x] Shared renderer context for session state and core accessors.
 - [x] Shared renderer modal and path helper modules.
@@ -87,6 +87,13 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 - [x] AI completions, chat, key management and file generation module behind a boot-entry host bridge.
 - [x] DAP debugging, debugger controls and Monaco breakpoints module behind a boot-entry host bridge.
 - [x] Core shell module for theme, layout, persistence, navigation and view switching.
+- [x] Monaco bootstrap, editor status helpers and workspace lifecycle module behind a boot-entry host bridge.
+- [x] Explorer tree and file-entry actions module behind a boot-entry host bridge.
+- [x] Editor tabs, breadcrumbs and file open/save/close lifecycle module behind a boot-entry host bridge.
+- [x] Settings, profiles, keybindings and unsaved-work recovery module behind a boot-entry host bridge.
+- [x] Run, output/problems and terminal panels module behind a boot-entry host bridge.
+- [x] Compare/diff, snippets, transforms, split editor and view toggles module behind a boot-entry host bridge.
+- [x] Command registry, file index, palette and outline symbols module behind a boot-entry host bridge.
 - Split `main.js` IPC handlers into modules behind the same channel surface: settings sync done.
 - [x] Settings-sync IPC module with the same six channels and dialog authorization.
 - [x] E2E: search/replace, Git stage/commit, run with stdin, task flow.
@@ -254,6 +261,13 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.26.13  AI renderer module
 0.26.14  Debug/DAP renderer module
 0.26.15  Core shell renderer module
+0.26.16  Editor/workspace renderer module
+0.26.17  Explorer renderer module
+0.26.18  Tabs/editor-entry renderer module
+0.26.19  Settings/recovery renderer module
+0.26.20  Runtime panels renderer module
+0.26.21  Editor tools renderer module
+0.26.22  Commands and palette renderer module
 0.26     safety net and modularization
 0.26     modularization + expanded E2E + a11y
 0.27     MCP client
