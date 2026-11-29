@@ -21,7 +21,8 @@ const REQUIRED = [
   'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
   'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer.js', 'shared.js', 'index.html',
+  'renderer/shell-support.js', 'renderer/lifecycle.js', 'renderer.js',
+  'shared.js', 'index.html',
   'style.css', 'package.json',
   '.github/workflows/ci.yml'
 ];
@@ -45,8 +46,8 @@ const SCRIPTS = [
   'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
   'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer.js', 'shared.js',
-  'tools/validate.js', 'tools/postinstall.js',
+  'renderer/shell-support.js', 'renderer/lifecycle.js', 'renderer.js',
+  'shared.js', 'tools/validate.js', 'tools/postinstall.js',
   'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
 ];
 for (const file of SCRIPTS) {
@@ -69,7 +70,7 @@ const RENDERER_MODULES = [
   'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
   'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
   'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer.js'
+  'renderer/shell-support.js', 'renderer/lifecycle.js', 'renderer.js'
 ];
 const renderer = RENDERER_MODULES.map(read).join('\n');
 const preload = read('preload.js');
@@ -85,13 +86,13 @@ const scriptOrder = [
   'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
   'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
   'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer.js'
+  'renderer/shell-support.js', 'renderer/lifecycle.js', 'renderer.js'
 ].map((file) => html.indexOf('src="' + file + '"'));
 if (!scriptOrder.every((index, i) => index >= 0 && (i === 0 || index > scriptOrder[i - 1]))) {
-  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, shell-support, then renderer.js.');
+  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, shell-support, lifecycle, then renderer.js.');
 }
 
-const hostMatch = read('renderer.js').match(/window\.PeaBoxRenderer\.host\s*=\s*\{([\s\S]*?)\};/);
+const hostMatch = read('renderer/lifecycle.js').match(/window\.PeaBoxRenderer\.host\s*=\s*\{([\s\S]*?)\};/);
 const hostCallbacks = [
   'showModal', 'showView', 'reloadEntry', 'refreshExplorer', 'openFile',
   'maybeRefreshGit', 'openVirtual', 'showOutput', 'persistSoon', 'scheduleGitGutter',
@@ -105,13 +106,18 @@ const hostCallbacks = [
   'openMarkdownPreview', 'generateDocsFlow', 'stashBrowserFlow', 'toggleZenMode',
   'toggleVimMode', 'deployFlow', 'sshConnectFlow', 'runTaskFlow'
 ];
-if (!hostMatch) problems.push('renderer.js must register window.PeaBoxRenderer.host.');
+if (!hostMatch) problems.push('renderer/lifecycle.js must register window.PeaBoxRenderer.host.');
 else {
   for (const callback of hostCallbacks) {
     if (!new RegExp('\\b' + callback + '\\b').test(hostMatch[1])) {
       problems.push('Renderer host bridge is missing callback: ' + callback);
     }
   }
+}
+
+const bootSource = read('renderer.js');
+if (!/!ns\.lifecycle/.test(bootSource) || !/ns\.lifecycle\.start\(\)/.test(bootSource)) {
+  problems.push('renderer.js must validate and start window.PeaBoxRenderer.lifecycle.');
 }
 
 const gitExportMatch = read('renderer/git.js').match(/ns\.git\s*=\s*\{([\s\S]*?)\};/);
@@ -317,6 +323,21 @@ else {
   for (const name of shellSupportExports) {
     if (!new RegExp('\\b' + name + '\\b').test(shellSupportExportMatch[1])) {
       problems.push('Renderer Shell Support module is missing export: ' + name);
+    }
+  }
+}
+
+const lifecycleExportMatch = read('renderer/lifecycle.js').match(/ns\.lifecycle\s*=\s*\{([\s\S]*?)\};/);
+const lifecycleExports = [
+  'handleMenuCommand', 'dispatchKeyBinding', 'openMarkdownPreview', 'runTaskFlow',
+  'generateDocsFlow', 'toggleZenMode', 'toggleVimMode', 'bindEvents',
+  'bindSubscriptions', 'restoreSession', 'boot', 'start'
+];
+if (!lifecycleExportMatch) problems.push('renderer/lifecycle.js must export window.PeaBoxRenderer.lifecycle.');
+else {
+  for (const name of lifecycleExports) {
+    if (!new RegExp('\\b' + name + '\\b').test(lifecycleExportMatch[1])) {
+      problems.push('Renderer Lifecycle module is missing export: ' + name);
     }
   }
 }

@@ -7,6 +7,25 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.26.24] — 2026-11-29
+
+### Added
+
+- `renderer/lifecycle.js` owns menu command dispatch, keyboard shortcuts and
+  Vim handling, external file drag/drop, renderer event bindings, IPC
+  subscriptions, session restore and startup. It also registers the validated
+  `window.PeaBoxRenderer.host` bridge consumed by the domain modules.
+
+### Changed
+
+- `renderer.js` is now a thin boot entry that verifies the Lifecycle module and
+  calls `start()`; all previous local renderer flows moved into the lifecycle
+  module.
+- Static validation enforces the DOM → context → modal → paths → search → git →
+  gutter → LSP → AI → Debug → Core → Workspace → Explorer → Tabs → Settings →
+  Runtime → Editor Tools → Commands → Shell Support → Lifecycle → boot load
+  order, Lifecycle exports and the thin boot contract.
+
 ## [0.26.23] — 2026-11-29
 
 ### Added
@@ -575,6 +594,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.26.24]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.24
 [0.26.23]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.23
 [0.26.22]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.22
 [0.26.21]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.21
