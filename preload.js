@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   plugins: {
+    firstParty: () => invoke('plugin:firstParty'),
     list: (root) => invoke('plugin:list', { root }),
     source: (payload) => invoke('plugin:source', payload),
     registry: (root) => invoke('plugin:registry', { root })

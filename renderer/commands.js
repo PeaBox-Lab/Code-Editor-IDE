@@ -202,7 +202,18 @@ function commandList() {
     { id: 'phase2.context', label: 'Agent Tools: Find Skills', run: () => win.PeaBoxRenderer.phase2.refreshContext() },
     { id: 'plugins.registry', label: 'Plugins: Browse Local Registry', run: () => host().openPluginRegistry() }
   ];
-  return base.concat(S.pluginCommands || []);
+  const commands = new Map();
+  for (const command of base) commands.set(command.id, command);
+  for (const command of S.pluginCommands || []) {
+    if (!command || !command.id) continue;
+    const existing = commands.get(command.id);
+    if (existing && command.firstParty) {
+      commands.set(command.id, Object.assign({}, existing, command));
+    } else if (!commands.has(command.id)) {
+      commands.set(command.id, command);
+    }
+  }
+  return Array.from(commands.values());
 }
 
 /* ---------------- command palette / quick open ---------------- */

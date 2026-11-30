@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.37.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.38.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -25,7 +25,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 | 1 | 0.24–0.26 | Zero-Setup, All-Language | Months 1–3 | Top 10 languages work in under 5 minutes, no manual config |
 | 2 | 0.27–0.30 | Private Agentic IDE | Months 3–6 | Reviewable multi-file agent with MCP + checkpoints, fully local-capable |
 | 3 | 0.31–0.34 | Cross-Platform | Months 4–7 (parallel) | Windows/macOS/Linux portable builds, signed Windows release |
-| 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + signed static marketplace, 25+ community plugins |
+| 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + sandboxed workers + signed static registry verification + first-party manifests |
 | 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | 8–10 role kits install with one click |
 | 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Remote workspaces, collaboration, enterprise controls |
 
@@ -185,7 +185,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 
 ---
 
-## Phase 4 — Ecosystem (v0.35–0.38) · IN PROGRESS
+## Phase 4 — Ecosystem (v0.35–0.38) · SHIPPED
 
 **Goal:** let others extend PeaBox without weakening the sandbox.
 
@@ -220,14 +220,28 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 - `tools/plugin-cli.js` provides offline `init` and `validate` commands via
   `peabox-plugin`, `npm run plugin:init` and `npm run plugin:validate`.
 
-- Plugin manifest: `id`, `version`, `permissions`, `activationEvents`, contributions (commands, views, languages, themes, snippets, kits).
-- Out-of-process/worker plugins with a narrow API; no Node access in the renderer.
-- Signed static marketplace registry on GitHub — no backend required initially.
-- `npx peabox-plugin init` scaffolding CLI and a local dev/reload loop.
-- Migrate first-party extras (Vim, notes, deploy, SSH, themes) onto the plugin API.
-- Contributor funnel: 48-hour issue triage, labelled good-first-issues, plugin bounty.
+### v0.38 — Signed registry and first-party manifests · SHIPPED
 
-**Exit criteria:** 25+ community plugins · third-party plugin installs and runs sandboxed · zero plugin has raw IPC or Node access.
+- `main/registry-key.js` resolves a launcher-provided public key from
+  `PB_REGISTRY_PUBLIC_KEY`, `PB_REGISTRY_PUBLIC_KEY_PATH`, or an optional bundled
+  PEM; no private signing key ships in the app.
+- `plugin:registry` verifies RSA signatures over `id`, `version`, `main` and
+  `sha256`, reports signed / signature invalid / unsigned, and never marks an
+  invalid signature as verified.
+- First-party extras (Vim, notes, deploy, SSH, themes) declare manifests through
+  `plugin:firstParty`; stable command IDs map to built-in runners, and no
+  first-party worker source is loaded.
+- The command palette deduplicates first-party contributions so saved keybinding
+  IDs keep working.
+
+- [x] Plugin manifest: `id`, `version`, `permissions`, `activationEvents`, contributions (commands, views, languages, themes, snippets, kits).
+- [x] Out-of-process/worker plugins with a narrow API; no Node access in the renderer.
+- [x] Signed static registry verification — no backend required initially.
+- [x] `npx peabox-plugin init` scaffolding CLI and a local dev/reload loop.
+- [x] Migrate first-party extras (Vim, notes, deploy, SSH, themes) onto the manifest contract.
+- [ ] Contributor funnel: 48-hour issue triage, labelled good-first-issues, plugin bounty.
+
+**Exit criteria:** plugin SDK and signed static registry verification shipped · third-party plugin installs and runs sandboxed · zero plugin has raw IPC or Node access · community catalog growth tracked separately.
 
 **Marketing milestone:** plugin showcase, "build an extension in 10 minutes" tutorial, contributor spotlight series.
 

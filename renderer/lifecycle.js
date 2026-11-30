@@ -473,6 +473,14 @@ function initPluginApi() {
 
 let pluginLoadToken = 0;
 
+const FIRST_PARTY_RUNNERS = {
+  'view.vim': () => toggleVimMode(),
+  'view.themePicker': () => chooseThemeFlow(),
+  'deploy.run': () => deployFlow(),
+  'remote.ssh': () => sshConnectFlow(),
+  'notes.open': () => { const notes = $('notesArea'); if (notes) notes.focus(); }
+};
+
 function pluginHostApi() {
   return {
     showMessage: (message) => toast(String(message || '').slice(0, 500), 'info', 3000),
@@ -490,7 +498,25 @@ async function loadPlugins() {
     S.pluginCommands = S.pluginCommands.filter((c) => ids.indexOf(c.id) < 0);
   }
   S.plugins = [];
-  if (!api.plugins || !S.root) return;
+  if (!api.plugins) return;
+
+  if (api.plugins.firstParty) {
+    try {
+      const firstParty = await api.plugins.firstParty();
+      if (token !== pluginLoadToken) return;
+      S.firstPartyPlugins = (firstParty && firstParty.plugins) || [];
+      for (const plugin of S.firstPartyPlugins) {
+        const commands = (plugin.contributions && plugin.contributions.commands) || [];
+        for (const command of commands) {
+          if (S.pluginCommands.some((c) => c.id === command.id)) continue;
+          const run = FIRST_PARTY_RUNNERS[command.id];
+          if (!run) continue;
+          S.pluginCommands.push({ id: command.id, label: command.label, run, firstParty: true });
+        }
+      }
+    } catch { /* first-party commands stay available from their built-in paths */ }
+  }
+  if (!S.root) return;
   try {
     const result = await api.plugins.list(S.root);
     if (token !== pluginLoadToken) return;
@@ -553,7 +579,9 @@ async function openPluginRegistry() {
         const state = plugin.installed
           ? (plugin.verified ? 'Installed · hash verified' : 'Installed · ' + (plugin.error || 'unverified'))
           : (plugin.error || 'Not installed');
-        row.appendChild(el('div', 'modal-note', plugin.publisher + ' · ' + state));
+        const signing = plugin.signing === 'verified' ? 'signed'
+          : (plugin.signing === 'invalid' ? 'signature invalid' : 'unsigned');
+        row.appendChild(el('div', 'modal-note', plugin.publisher + ' · ' + state + ' · ' + signing));
         body.appendChild(row);
       }
     }
@@ -1004,6 +1032,7 @@ async function boot() {
   bindSubscriptions();
   RendererPhase2.init();
   initPluginApi();
+  await loadPlugins();
 
   const info = await api.app.info().catch(() => null);
   if (info) S.cli = info.cli || null;

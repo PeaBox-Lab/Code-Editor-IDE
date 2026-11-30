@@ -18,6 +18,8 @@ const terminalSupport = require('./main/terminal-support');
 const releaseChannel = require('./main/release-channel');
 const pluginHost = require('./main/plugin-host');
 const pluginRegistry = require('./main/plugin-registry');
+const registryKey = require('./main/registry-key');
+const firstPartyPlugins = require('./main/first-party-plugins');
 
 const PKG = (() => { try { return require('./package.json'); } catch { return {}; } })();
 
@@ -667,6 +669,8 @@ ipcMain.handle('workspace:load', async (_, dir) => {
   return tree(rootPath);
 });
 
+ipcMain.handle('plugin:firstParty', async () => firstPartyPlugins.list());
+
 ipcMain.handle('plugin:list', async (_, payload) => {
   const root = payload && payload.root;
   if (!root) return { plugins: [] };
@@ -686,11 +690,15 @@ ipcMain.handle('plugin:source', async (_, payload) => {
 
 ipcMain.handle('plugin:registry', async (_, payload) => {
   const root = payload && payload.root;
-  if (!root) return { configured: false, plugins: [], error: 'Invalid registry request.' };
-  try { return pluginRegistry.inspect(assertWorkspaceDir(root)); }
+  if (!root) {
+    return { configured: false, signingConfigured: false, plugins: [], error: 'Invalid registry request.' };
+  }
+  try {
+    return pluginRegistry.inspect(assertWorkspaceDir(root), { publicKey: registryKey.load() });
+  }
   catch (err) {
     return {
-      configured: false, plugins: [],
+      configured: false, signingConfigured: false, plugins: [],
       error: String(err && err.message || err).slice(0, 300)
     };
   }

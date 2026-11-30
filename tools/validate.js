@@ -17,7 +17,8 @@ const REQUIRED = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
-  'main/plugin-registry.js', 'preload.js',
+  'main/plugin-registry.js', 'main/first-party-plugins.js',
+  'main/registry-key.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -50,7 +51,8 @@ const SCRIPTS = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
-  'main/plugin-registry.js', 'preload.js',
+  'main/plugin-registry.js', 'main/first-party-plugins.js',
+  'main/registry-key.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -557,6 +559,12 @@ if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/plugin-registry.js')) {
   problems.push('electron-builder files must include main/plugin-registry.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/first-party-plugins.js')) {
+  problems.push('electron-builder files must include main/first-party-plugins.js.');
+}
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/registry-key.js')) {
+  problems.push('electron-builder files must include main/registry-key.js.');
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
 }
@@ -744,7 +752,10 @@ if (!/\bparsePluginRegistry\s*:/.test(sharedSource)) {
   problems.push('shared.js must export the static plugin registry parser.');
 }
 const pluginRegistrySource = read('main/plugin-registry.js');
-for (const token of ['PB.parsePluginRegistry(', 'createHash', 'pluginHost.source(', 'REGISTRY_FILE']) {
+for (const token of [
+  'PB.parsePluginRegistry(', 'createHash', 'pluginHost.source(', 'REGISTRY_FILE',
+  'signaturePayload', 'verifySignature(', 'signingConfigured'
+]) {
   if (!pluginRegistrySource.includes(token)) problems.push('main/plugin-registry.js is missing: ' + token);
 }
 if (!main.includes("ipcMain.handle('plugin:registry'")) {
@@ -773,6 +784,49 @@ if (!pkg.scripts || !pkg.scripts['plugin:init'] || !pkg.scripts['plugin:validate
 const fixtureRegistry = read('tests/fixture/.peabox/registry.json');
 if (!fixtureRegistry.includes('"id": "demo.hello"') || !fixtureRegistry.includes('"sha256"')) {
   problems.push('Plugin registry fixture is missing the demo entry or hash.');
+}
+
+/* ---- registry signatures and first-party manifests ---- */
+
+const registryKeySource = read('main/registry-key.js');
+for (const token of [
+  'PB_REGISTRY_PUBLIC_KEY', 'PB_REGISTRY_PUBLIC_KEY_PATH',
+  'registry-public-key.pem', 'readFileSync'
+]) {
+  if (!registryKeySource.includes(token)) problems.push('main/registry-key.js is missing: ' + token);
+}
+if (/PRIVATE KEY/i.test(registryKeySource)) {
+  problems.push('main/registry-key.js must never load a private signing key.');
+}
+if (!sharedSource.includes('signature: signature')) {
+  problems.push('shared.js must preserve registry signature metadata for verification.');
+}
+
+const firstPartySource = read('main/first-party-plugins.js');
+for (const token of ['parsePluginManifest(', 'firstParty: true']) {
+  if (!firstPartySource.includes(token)) problems.push('main/first-party-plugins.js is missing: ' + token);
+}
+for (const id of ['peabox.vim', 'peabox.notes', 'peabox.deploy', 'peabox.ssh', 'peabox.themes']) {
+  if (!firstPartySource.includes("id: '" + id + "'")) {
+    problems.push('main/first-party-plugins.js is missing first-party plugin: ' + id);
+  }
+}
+for (const command of ['view.vim', 'notes.open', 'deploy.run', 'remote.ssh', 'view.themePicker']) {
+  if (!firstPartySource.includes("id: '" + command + "'")) {
+    problems.push('main/first-party-plugins.js is missing stable command: ' + command);
+  }
+}
+if (!main.includes("ipcMain.handle('plugin:firstParty'")) {
+  problems.push('main.js must expose the first-party plugin manifest channel.');
+}
+if (!preloadSource.includes("invoke('plugin:firstParty'")) {
+  problems.push('preload.js must expose plugins.firstParty.');
+}
+if (!lifecycleSource.includes('api.plugins.firstParty') || !lifecycleSource.includes('FIRST_PARTY_RUNNERS')) {
+  problems.push('renderer/lifecycle.js must register first-party command runners.');
+}
+if (!read('renderer/commands.js').includes('command.firstParty')) {
+  problems.push('renderer/commands.js must dedupe first-party command contributions.');
 }
 
 /* ---- release channels and package-manager templates ---- */

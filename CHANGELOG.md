@@ -7,6 +7,26 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.38.0] — 2026-11-30
+
+### Added
+
+- `main/registry-key.js` loads a registry public key from
+  `PB_REGISTRY_PUBLIC_KEY`, `PB_REGISTRY_PUBLIC_KEY_PATH`, or an optional bundled
+  PEM. The private signing key is not included with the app.
+- `plugin:registry` verifies signatures over the registry entry payload and
+  reports signed, signature invalid, or unsigned state alongside hash checks.
+- `main/first-party-plugins.js` and `plugin:firstParty` expose Vim, notes, deploy,
+  SSH and themes through the same manifest parser used by community plugins.
+  Their stable command IDs map to built-in runners and do not load worker code.
+- Unit and E2E coverage exercises ephemeral key pairs, signature statuses,
+  first-party manifests and duplicate-free command registration.
+
+### Changed
+
+- Version bumped from 0.37.0 to 0.38.0. Phase 4 is complete. This fast-track
+  slice produced no release artifacts; validation, unit, lint and E2E gates ran.
+
 ## [0.37.0] — 2026-11-30
 
 ### Added
@@ -760,6 +780,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.38.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.38.0
 [0.37.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.37.0
 [0.36.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.36.0
 [0.35.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.35.0

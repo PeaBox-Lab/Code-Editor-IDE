@@ -123,6 +123,27 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(pluginState.found, true);
     assert.equal(pluginState.command, true);
 
+    // First-party extras use the same manifest channel but keep stable command
+    // IDs, and the palette must not show duplicate rows for migrated commands.
+    const firstParty = await win.evaluate(async () => {
+      const result = await window.api.plugins.firstParty();
+      const S = window.PeaBoxRenderer.context.S;
+      const commandIds = window.PeaBoxRenderer.commands.commandList().map((c) => c.id);
+      return {
+        ids: (result.plugins || []).map((plugin) => plugin.id),
+        registered: (S.pluginCommands || []).filter((c) => c.firstParty).map((c) => c.id),
+        commandIds: commandIds
+      };
+    });
+    assert.deepEqual(firstParty.ids, [
+      'peabox.vim', 'peabox.notes', 'peabox.deploy', 'peabox.ssh', 'peabox.themes'
+    ]);
+    for (const id of ['view.vim', 'notes.open', 'deploy.run', 'remote.ssh', 'view.themePicker']) {
+      assert.ok(firstParty.registered.includes(id), 'missing first-party runner: ' + id);
+      assert.ok(firstParty.commandIds.includes(id), 'missing palette command: ' + id);
+    }
+    assert.equal(new Set(firstParty.commandIds).size, firstParty.commandIds.length);
+
     const sandbox = await win.evaluate(async () => {
       const ns = window.PeaBoxRenderer;
       const command = ns.context.S.pluginCommands.find((c) => c.id === 'plugin.demo.hello.say');
@@ -142,15 +163,18 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
       () => window.api.plugins.registry(window.PeaBoxRenderer.context.S.root)
     );
     assert.equal(registry.configured, true);
+    assert.equal(registry.signingConfigured, false);
     const registryEntry = (registry.plugins || []).find((p) => p.id === 'demo.hello');
     assert.ok(registryEntry);
     assert.equal(registryEntry.installed, true);
     assert.equal(registryEntry.verified, true);
     assert.equal(registryEntry.signatureVerified, false);
+    assert.equal(registryEntry.signing, 'unsigned');
 
     await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.openPluginRegistry(); });
     await win.waitForSelector('#modal:not(.hidden)');
     assert.match(await win.textContent('#modalBody'), /Demo Plugin/);
+    assert.match(await win.textContent('#modalBody'), /unsigned/);
     await win.locator('#modalFooter button').first().click();
     await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
 

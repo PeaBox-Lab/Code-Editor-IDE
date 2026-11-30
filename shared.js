@@ -2376,9 +2376,10 @@
     if (Array.isArray(contributions.commands)) {
       for (var i = 0; i < contributions.commands.length && commands.length < 100; i++) {
         var entry = contributions.commands[i] || {};
-        var cid = str(entry.id).trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+        // Command IDs are case-sensitive so first-party keybinding IDs stay stable.
+        var cid = str(entry.id).trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
         var label = str(entry.label).trim().slice(0, 120);
-        if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(cid) || !label) continue;
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(cid) || !label) continue;
         if (!commands.some(function (c) { return c.id === cid; })) {
           commands.push({ id: cid, label: label });
         }
@@ -2470,8 +2471,8 @@
     return lines.join('\n');
   }
 
-  /* Static plugin registry contract. Entries are hashed locally before they are
-     shown as verified; signature verification is a later release concern. */
+  /* Static plugin registry contract. Entries carry hash and signature metadata;
+     main verifies signatures with a launcher-provided public key. */
   var REGISTRY_VERSION = 1;
 
   function parsePluginRegistry(text) {

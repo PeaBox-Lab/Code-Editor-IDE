@@ -60,6 +60,7 @@
     inlineBlame: false,
     inlineBlameIds: null,
     plugins: [],
+    firstPartyPlugins: [],
     pluginCommands: [],
     breakpoints: new Map(),
     debug: null,

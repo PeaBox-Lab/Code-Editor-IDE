@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -1122,6 +1123,156 @@ test('plugin registry validates entries and verifies installed worker hashes', (
   }));
   assert.equal(bad.ok, false);
   assert.match(bad.error, /SHA-256/);
+});
+
+test('registry public key loader honors inline, selected, bundled and missing keys', () => {
+  const RK = require('../main/registry-key');
+  assert.equal(RK.load({ env: { PB_REGISTRY_PUBLIC_KEY: 'first\\nsecond' } }), 'first\nsecond');
+
+  const selectedPath = path.join(os.tmpdir(), 'peabox-registry-key.pem');
+  const reads = [];
+  assert.equal(RK.load({
+    env: { PB_REGISTRY_PUBLIC_KEY_PATH: selectedPath },
+    fs: {
+      readFileSync: (file, encoding) => {
+        reads.push([file, encoding]);
+        return 'selected-key';
+      }
+    }
+  }), 'selected-key');
+  assert.deepEqual(reads, [[selectedPath, 'utf8']]);
+
+  assert.equal(RK.load({
+    env: {},
+    fs: {
+      readFileSync: (file) => {
+        assert.equal(file, 'bundle/registry-public-key.pem');
+        return 'bundled-key';
+      }
+    },
+    path: { join: () => 'bundle/registry-public-key.pem' }
+  }), 'bundled-key');
+
+  assert.equal(RK.load({
+    env: {},
+    fs: { readFileSync: () => { throw new Error('missing key'); } },
+    path: { join: () => 'missing.pem' }
+  }), '');
+});
+
+test('registry signatures verify the exact payload and reject tampering', () => {
+  const PR = require('../main/plugin-registry');
+  const keys = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
+  });
+  const entry = {
+    id: 'sig.demo', version: '1.0.0', main: 'worker.js', sha256: 'a'.repeat(64)
+  };
+  const payload = PR.signaturePayload(entry);
+  assert.equal(payload, 'sig.demo\n1.0.0\nworker.js\n' + 'a'.repeat(64));
+
+  const signature = crypto.sign('sha256', Buffer.from(payload, 'utf8'), keys.privateKey).toString('base64');
+  const signed = Object.assign({}, entry, { signature: signature });
+  assert.deepEqual(PR.verifySignature(signed, keys.publicKey, crypto), {
+    verified: true, signing: 'verified', error: ''
+  });
+
+  const tampered = Object.assign({}, signed, { version: '1.0.1' });
+  const rejected = PR.verifySignature(tampered, keys.publicKey, crypto);
+  assert.equal(rejected.verified, false);
+  assert.equal(rejected.signing, 'invalid');
+  assert.deepEqual(PR.verifySignature(entry, keys.publicKey, crypto), {
+    verified: false, signing: 'unsigned', error: ''
+  });
+  assert.deepEqual(PR.verifySignature(signed, '', crypto), {
+    verified: false, signing: 'no-key', error: ''
+  });
+});
+
+test('plugin registry inspect reports signature status for installed entries', () => {
+  const PR = require('../main/plugin-registry');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-signatures-'));
+  try {
+    const pluginDir = path.join(root, '.peabox', 'plugins', 'sig.demo');
+    fs.mkdirSync(pluginDir, { recursive: true });
+    const source = "registerHandler('sig.demo.run', function () { return 'ok'; });";
+    fs.writeFileSync(path.join(pluginDir, 'peabox-plugin.json'), JSON.stringify({
+      id: 'sig.demo', version: '1.0.0', name: 'Signed Demo', main: 'worker.js',
+      permissions: ['commands'], contributions: {
+        commands: [{ id: 'sig.demo.run', label: 'Signed Demo: Run' }]
+      }
+    }));
+    fs.writeFileSync(path.join(pluginDir, 'worker.js'), source);
+
+    const keys = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
+    });
+    const entry = {
+      id: 'sig.demo', version: '1.0.0', main: 'worker.js',
+      sha256: crypto.createHash('sha256').update(source, 'utf8').digest('hex')
+    };
+    const signature = crypto.sign(
+      'sha256', Buffer.from(PR.signaturePayload(entry), 'utf8'), keys.privateKey
+    ).toString('base64');
+    const registryFile = path.join(root, '.peabox', 'registry.json');
+    fs.writeFileSync(registryFile, JSON.stringify({
+      version: 1, plugins: [Object.assign({}, entry, { signature: signature })]
+    }));
+
+    const signed = PR.inspect(root, { publicKey: keys.publicKey });
+    assert.equal(signed.signingConfigured, true);
+    assert.equal(signed.plugins[0].installed, true);
+    assert.equal(signed.plugins[0].verified, true);
+    assert.equal(signed.plugins[0].signatureVerified, true);
+    assert.equal(signed.plugins[0].signing, 'verified');
+    assert.equal(signed.plugins[0].error, '');
+
+    const noKey = PR.inspect(root, { publicKey: '' });
+    assert.equal(noKey.signingConfigured, false);
+    assert.equal(noKey.plugins[0].signing, 'no-key');
+    assert.equal(noKey.plugins[0].signatureVerified, false);
+
+    fs.writeFileSync(registryFile, JSON.stringify({
+      version: 1,
+      plugins: [Object.assign({}, entry, { signature: Buffer.from('invalid-signature').toString('base64') })]
+    }));
+    const invalid = PR.inspect(root, { publicKey: keys.publicKey });
+    assert.equal(invalid.plugins[0].verified, true);
+    assert.equal(invalid.plugins[0].signatureVerified, false);
+    assert.equal(invalid.plugins[0].signing, 'invalid');
+    assert.match(invalid.plugins[0].error, /signature is invalid/i);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('first-party plugins declare stable commands through the manifest contract', () => {
+  const FP = require('../main/first-party-plugins');
+  const result = FP.list();
+  assert.deepEqual(result.plugins.map((plugin) => plugin.id), [
+    'peabox.vim', 'peabox.notes', 'peabox.deploy', 'peabox.ssh', 'peabox.themes'
+  ]);
+
+  const expected = {
+    'peabox.vim': 'view.vim',
+    'peabox.notes': 'notes.open',
+    'peabox.deploy': 'deploy.run',
+    'peabox.ssh': 'remote.ssh',
+    'peabox.themes': 'view.themePicker'
+  };
+  for (const plugin of result.plugins) {
+    const commandId = expected[plugin.id];
+    assert.ok(commandId, 'unexpected first-party plugin: ' + plugin.id);
+    assert.equal(plugin.firstParty, true);
+    assert.equal(plugin.main, '');
+    assert.ok(plugin.permissions.includes('commands'));
+    assert.deepEqual(plugin.contributions.commands.map((command) => command.id), [commandId]);
+    assert.ok(plugin.activationEvents.includes('onCommand:' + commandId));
+  }
 });
 
 test('plugin CLI scaffolds and validates a worker plugin', () => {
