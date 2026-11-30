@@ -19,7 +19,7 @@ const REQUIRED = [
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
-  'main/kit-export.js', 'main/kit-install.js', 'preload.js',
+  'main/kit-export.js', 'main/kit-install.js', 'main/kit-catalog.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -55,7 +55,7 @@ const SCRIPTS = [
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
-  'main/kit-export.js', 'main/kit-install.js', 'preload.js',
+  'main/kit-export.js', 'main/kit-install.js', 'main/kit-catalog.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -100,7 +100,7 @@ const phase2Modules = [
 ];
 const mainContracts = main + '\n' + mainSettingsSync + '\n' +
   read('main/kit-export.js') + '\n' + read('main/kit-install.js') + '\n' +
-  phase2Modules.join('\n');
+  read('main/kit-catalog.js') + '\n' + phase2Modules.join('\n');
 const pkg = JSON.parse(read('package.json'));
 
 const scriptOrder = [
@@ -582,6 +582,9 @@ if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/kit-install.js')) {
   problems.push('electron-builder files must include main/kit-install.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/kit-catalog.js')) {
+  problems.push('electron-builder files must include main/kit-catalog.js.');
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
 }
@@ -877,6 +880,20 @@ if (!main.includes("ipcMain.handle('kit:list'")) {
 if (!preloadSource.includes("invoke('kit:firstParty'") || !preloadSource.includes("invoke('kit:list'")) {
   problems.push('preload.js must expose the kits API.');
 }
+if (!main.includes("ipcMain.handle('kit:catalog'")) {
+  problems.push('main.js must expose the curated kit catalog channel.');
+}
+if (!preloadSource.includes("invoke('kit:catalog'")) {
+  problems.push('preload.js must expose kits.catalog.');
+}
+const kitCatalogSource = read('main/kit-catalog.js');
+for (const token of [
+  'CATALOG_VERSION', 'reviewed: true', 'serializeKitManifest(', "createHash('sha256')"
+]) {
+  if (!kitCatalogSource.includes(token)) {
+    problems.push('main/kit-catalog.js is missing catalog token: ' + token);
+  }
+}
 if (!mainContracts.includes("KIT_EXPORT_CHANNEL = 'kit:exportFile'")) {
   problems.push('main/kit-export.js must own the kit:exportFile channel.');
 }
@@ -892,7 +909,8 @@ if (!preloadSource.includes("invoke('kit:installFile'")) {
 const kitInstallSource = read('main/kit-install.js');
 for (const token of [
   'showOpenDialog', 'assertWorkspaceDir(', 'parseKitManifest(', 'serializeKitManifest(',
-  'MAX_MANIFEST_BYTES', 'isInside(', 'addAllowed('
+  'MAX_MANIFEST_BYTES', 'isInside(', 'addAllowed(', 'expectedSha256',
+  'SHA256_PATTERN', "createHash('sha256')"
 ]) {
   if (!kitInstallSource.includes(token)) {
     problems.push('main/kit-install.js is missing confinement token: ' + token);
@@ -903,10 +921,11 @@ if (!main.includes('kitInstall.registerKitInstallIpc(')) {
 }
 const commandsSource = read('renderer/commands.js');
 if (!commandsSource.includes("id: 'kits.browse'") || !commandsSource.includes("id: 'kits.task'") ||
-    !commandsSource.includes("id: 'kits.install'")) {
-  problems.push('renderer/commands.js must list the kit browser, task and install commands.');
+    !commandsSource.includes("id: 'kits.install'") || !commandsSource.includes("id: 'kits.catalog'")) {
+  problems.push('renderer/commands.js must list the kit browser, task, install and catalog commands.');
 }
 if (!lifecycleSource.includes('async function openKitBrowser()') ||
+    !lifecycleSource.includes('async function openKitCatalog()') ||
     !lifecycleSource.includes('function switchKit(') ||
     !lifecycleSource.includes('function restoreActiveKit(') ||
     !lifecycleSource.includes('async function installKitFlow(') ||

@@ -1368,6 +1368,25 @@ test('first-party kits use the same contract with stable role ids', () => {
   }
 });
 
+test('curated kit catalog pins reviewed first-party manifests', () => {
+  const KC = require('../main/kit-catalog');
+  const result = KC.list();
+  assert.equal(result.catalog.version, 1);
+  assert.equal(result.catalog.kits.length, 9);
+  for (const entry of result.catalog.kits) {
+    assert.equal(entry.firstParty, true);
+    assert.equal(entry.reviewed, true);
+    assert.equal(entry.signing, 'maintainer-reviewed');
+    assert.match(entry.sha256, /^[a-f0-9]{64}$/);
+  }
+  const first = require('../main/first-party-kits').list().kits[0];
+  const canonical = PB.serializeKitManifest(Object.assign({ schema: 1 }, first));
+  const expected = crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
+  assert.equal(result.catalog.kits[0].id, first.id);
+  assert.equal(result.catalog.kits[0].sha256, expected);
+  assert.equal(KC.list({ kits: { kits: [{ id: 'bad', error: 'invalid' }] } }).catalog.kits.length, 0);
+});
+
 test('kit activation records restore only the captured settings', () => {
   assert.deepEqual(PB.defaultState().activeKits, {});
   const activation = PB.sanitizeKitActivation({
@@ -1500,6 +1519,9 @@ test('kit install IPC confines native-dialog manifests to the workspace', async 
     tasks: [{ id: 'installed.check', label: 'Check', command: 'npm test' }]
   };
   fs.writeFileSync(source, JSON.stringify(manifest));
+  const updatedManifest = Object.assign({}, manifest, { version: '1.1.0' });
+  const updatedHash = crypto.createHash('sha256')
+    .update(PB.serializeKitManifest(updatedManifest), 'utf8').digest('hex');
 
   try {
     let dialogReply = { canceled: false, filePaths: [source] };
@@ -1513,6 +1535,7 @@ test('kit install IPC confines native-dialog manifests to the workspace', async 
       fs,
       path,
       PB,
+      crypto,
       writeFileAtomic: {
         sync: (file, text, options) => {
           writeOptions = options;
@@ -1554,8 +1577,10 @@ test('kit install IPC confines native-dialog manifests to the workspace', async 
     assert.equal(JSON.parse(firstWrite).settings.tabSize, 8);
     assert.equal(JSON.parse(firstWrite).settings.ai, undefined);
 
-    fs.writeFileSync(source, JSON.stringify(Object.assign({}, manifest, { version: '1.1.0' })));
-    const updated = await handler({}, { root: workspace, expectedId: 'fixture.installed' });
+    fs.writeFileSync(source, JSON.stringify(updatedManifest));
+    const updated = await handler({}, {
+      root: workspace, expectedId: 'fixture.installed', expectedSha256: updatedHash
+    });
     assert.equal(updated.ok, true);
     assert.equal(updated.updated, true);
     assert.equal(JSON.parse(fs.readFileSync(target, 'utf8')).version, '1.1.0');
@@ -1564,6 +1589,17 @@ test('kit install IPC confines native-dialog manifests to the workspace', async 
     assert.equal(mismatch.ok, false);
     assert.match(mismatch.error, /different kit/);
     assert.equal(JSON.parse(fs.readFileSync(target, 'utf8')).version, '1.1.0');
+
+    const badHash = await handler({}, {
+      root: workspace, expectedId: 'fixture.installed', expectedSha256: '0'.repeat(64)
+    });
+    assert.equal(badHash.ok, false);
+    assert.match(badHash.error, /hash/i);
+    assert.equal(JSON.parse(fs.readFileSync(target, 'utf8')).version, '1.1.0');
+
+    const badFormat = await handler({}, { root: workspace, expectedSha256: 'abc' });
+    assert.equal(badFormat.ok, false);
+    assert.match(badFormat.error, /Invalid catalog hash/);
 
     fs.writeFileSync(source, JSON.stringify({ schema: 1, id: 'fixture.installed' }));
     const invalid = await handler({}, { root: workspace });

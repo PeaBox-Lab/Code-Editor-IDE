@@ -4,8 +4,11 @@
    dialog. The renderer supplies only the authorized workspace root; main reads
    and revalidates the manifest and writes one confined file. */
 
+const crypto = require('crypto');
+
 const KIT_INSTALL_CHANNEL = 'kit:installFile';
 const MAX_MANIFEST_BYTES = 1024 * 1024;
+const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 
 function registerKitInstallIpc(deps) {
   const {
@@ -13,6 +16,19 @@ function registerKitInstallIpc(deps) {
     writeFileAtomic, getWindow, assertWorkspaceDir, isInside, addAllowed,
     kitsDir, manifestName
   } = deps;
+  const hashing = deps.crypto || crypto;
+
+  const sameHash = (left, right) => {
+    if (!SHA256_PATTERN.test(left) || !SHA256_PATTERN.test(right)) return false;
+    if (typeof hashing.timingSafeEqual !== 'function' || typeof Buffer === 'undefined') {
+      return left === right;
+    }
+    try {
+      return hashing.timingSafeEqual(Buffer.from(left, 'hex'), Buffer.from(right, 'hex'));
+    } catch (err) {
+      return false;
+    }
+  };
 
   ipcMain.handle('kit:installFile', async (_, payload) => {
     const request = payload && typeof payload === 'object' ? payload : {};
@@ -54,6 +70,20 @@ function registerKitInstallIpc(deps) {
     if (expectedId && expectedId !== kit.id) {
       return { ok: false, error: 'That manifest is for a different kit.' };
     }
+    const expectedSha256 = typeof request.expectedSha256 === 'string'
+      ? request.expectedSha256.trim().toLowerCase() : '';
+    if (expectedSha256 && !SHA256_PATTERN.test(expectedSha256)) {
+      return { ok: false, error: 'Invalid catalog hash.' };
+    }
+
+    const canonical = shared.serializeKitManifest(Object.assign({ schema: 1 }, kit));
+    if (!canonical) return { ok: false, error: 'Invalid kit manifest.' };
+    if (expectedSha256) {
+      const actual = hashing.createHash('sha256').update(canonical, 'utf8').digest('hex');
+      if (!sameHash(actual, expectedSha256)) {
+        return { ok: false, error: 'Manifest hash does not match the curated catalog.' };
+      }
+    }
 
     const dir = paths.join(root, kitsDir, kit.id);
     const target = paths.join(dir, manifestName);
@@ -69,11 +99,7 @@ function registerKitInstallIpc(deps) {
     } catch (err) {
       return { ok: false, error: 'Invalid kit location.' };
     }
-    writeFileAtomic.sync(
-      target,
-      shared.serializeKitManifest(Object.assign({ schema: 1 }, kit)),
-      { encoding: 'utf8', fsync: true }
-    );
+    writeFileAtomic.sync(target, canonical, { encoding: 'utf8', fsync: true });
     addAllowed(target);
     return { ok: true, canceled: false, updated: updated, kit: kit, path: target };
   });

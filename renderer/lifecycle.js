@@ -138,7 +138,7 @@ window.PeaBoxRenderer.host = {
   syncSplitModel, refreshOutline, editorAction, openLargeFileViewer,
   openMarkdownPreview, generateDocsFlow, stashBrowserFlow, toggleZenMode,
   toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow, runKitTaskFlow,
-  installKitFlow, loadPlugins, openPluginRegistry, openKitBrowser
+  installKitFlow, loadPlugins, openPluginRegistry, openKitBrowser, openKitCatalog
 };
 
 // Monaco cancels in-flight word-highlight requests when the editor model changes.
@@ -181,6 +181,7 @@ function handleMenuCommand(payload) {
     'app.settings': () => openSettings(),
     'plugins.registry': () => openPluginRegistry(),
     'kits.browse': () => openKitBrowser(),
+    'kits.catalog': () => openKitCatalog(),
     'kits.task': () => runKitTaskFlow(),
     'kits.install': () => installKitFlow(),
     'app.settingsProfiles': () => openSettings(),
@@ -700,7 +701,7 @@ async function exportKit(kit) {
   }
 }
 
-async function installKitFlow(expectedId) {
+async function installKitFlow(expectedId, expectedSha256) {
   if (!S.root) { toast('Open a folder first.', 'warn'); return false; }
   if (!api.kits || !api.kits.installFile) {
     toast('Kit install is unavailable in this build.', 'error');
@@ -709,7 +710,8 @@ async function installKitFlow(expectedId) {
   try {
     const result = await api.kits.installFile({
       root: S.root,
-      expectedId: expectedId || ''
+      expectedId: expectedId || '',
+      expectedSha256: expectedSha256 || ''
     });
     if (!result || result.canceled) return false;
     if (!result.ok) {
@@ -723,6 +725,49 @@ async function installKitFlow(expectedId) {
   } catch (err) {
     toast('Could not install kit: ' + err.message, 'error', 6000);
     return false;
+  }
+}
+
+async function openKitCatalog() {
+  if (!api.kits || !api.kits.catalog) {
+    toast('The curated kit catalog is unavailable in this build.', 'error');
+    return;
+  }
+  try {
+    const result = await api.kits.catalog();
+    const entries = (result && result.catalog && result.catalog.kits) || [];
+    const body = el('div');
+    body.appendChild(el('p', 'modal-note',
+      'Maintainer-reviewed offline catalog. Install verifies the canonical SHA-256 of a locally exported manifest.'));
+    for (const entry of entries) {
+      const row = el('div', 'plugin-registry-row');
+      row.appendChild(el('strong', null, entry.name + ' ' + entry.version));
+      row.appendChild(el('div', 'modal-note', entry.description));
+      row.appendChild(el('div', 'modal-note',
+        'Reviewed · ' + entry.author + ' · ' + entry.sha256.slice(0, 12) + '…'));
+      const button = el('button', '', 'Install…');
+      button.dataset.action = 'install';
+      button.dataset.id = entry.id;
+      button.dataset.hash = entry.sha256;
+      row.appendChild(button);
+      body.appendChild(row);
+    }
+    const selected = await showModal({
+      title: 'Curated Kit Catalog',
+      body,
+      actions: [{ label: 'Close', value: null }],
+      onReady: ({ finish }) => {
+        for (const button of body.querySelectorAll('button[data-action="install"]')) {
+          button.onclick = () => finish({
+            id: button.dataset.id,
+            hash: button.dataset.hash
+          });
+        }
+      }
+    });
+    if (selected && selected.id) await installKitFlow(selected.id, selected.hash);
+  } catch (err) {
+    toast('Could not load the kit catalog: ' + err.message, 'error', 6000);
   }
 }
 
@@ -1371,6 +1416,6 @@ function start() {
 }
 
   ns.lifecycle = {
-    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, openKitBrowser, switchKit, restoreActiveKit, exportKit, installKitFlow, runKitTaskFlow, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
+    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, openKitBrowser, openKitCatalog, switchKit, restoreActiveKit, exportKit, installKitFlow, runKitTaskFlow, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
   };
 })(window);

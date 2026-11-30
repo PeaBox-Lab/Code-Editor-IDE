@@ -1,4 +1,4 @@
-# PeaBox IDE v0.41.0
+# PeaBox IDE v0.42.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -89,8 +89,10 @@ cannot install software.
   references, snippets and task templates. `Kits: Browse Local Kits` switches
   kits reversibly, captures only allowlisted values, exports a validated
   manifest, and installs or updates a kit from a JSON file chosen in native
-  dialogs. Applied snippets join Insert Snippet; task templates run only after
-  an explicit review step, and plugin references remain declarations.
+  dialogs. A maintainer-reviewed offline catalog pins canonical SHA-256 hashes
+  so catalog installs reject altered manifests. Applied snippets join Insert
+  Snippet; task templates run only after an explicit review step, and plugin
+  references remain declarations.
 - **Security** — sandboxed renderer, context isolation, strict CSP, path
   confinement to workspace roots, atomic writes, shell-free process execution,
   encrypted keys and a static validator that enforces these rules in CI.

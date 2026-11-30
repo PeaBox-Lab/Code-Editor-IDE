@@ -48,6 +48,7 @@
   const runTaskFlow = () => host().runTaskFlow();
   const runKitTaskFlow = () => host().runKitTaskFlow();
   const installKitFlow = () => host().installKitFlow();
+  const openKitCatalog = () => host().openKitCatalog();
 /* ---------------- quick open file index ---------------- */
 
 async function ensureFileIndex() {
@@ -152,6 +153,7 @@ function commandList() {
     { id: 'task.run', label: 'Task: Run npm script…', run: () => runTaskFlow() },
     { id: 'kits.task', label: 'Kits: Run Active Kit Task…', run: () => runKitTaskFlow() },
     { id: 'kits.install', label: 'Kits: Install Or Update From File…', run: () => installKitFlow() },
+    { id: 'kits.catalog', label: 'Kits: Browse Curated Catalog…', run: () => openKitCatalog() },
     { id: 'run.stop', label: 'Run: Stop', key: 'Shift+F5', run: () => stopRun() },
     { id: 'debug.start', label: 'Debug: Start Debugging…', run: () => startDebugFlow() },
     { id: 'debug.stop', label: 'Debug: Stop Session', key: 'Shift+F5', run: () => stopDebugSession() },

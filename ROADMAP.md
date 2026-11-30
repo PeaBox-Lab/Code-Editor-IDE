@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.41.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.42.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -26,7 +26,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 | 2 | 0.27–0.30 | Private Agentic IDE | Months 3–6 | Reviewable multi-file agent with MCP + checkpoints, fully local-capable |
 | 3 | 0.31–0.34 | Cross-Platform | Months 4–7 (parallel) | Windows/macOS/Linux portable builds, signed Windows release |
 | 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + sandboxed workers + signed static registry verification + first-party manifests |
-| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests, reversible switching, snippet/task use, local install/update/export; marketplace/onboarding tracked later |
+| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests, reversible switching, snippet/task use, local install/update/export, curated offline catalog; onboarding tracked later |
 | 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Remote workspaces, collaboration, enterprise controls |
 
 ---
@@ -286,6 +286,17 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 - `Kits: Install Or Update From File…` and the kit browser toolbar expose the
   native-dialog flow; no renderer-supplied destination path is ever trusted.
 
+### v0.42 — Curated offline kit catalog · SHIPPED
+
+- `kit:catalog` exposes a maintainer-reviewed, offline catalog of first-party
+  kits. Each entry pins the SHA-256 of its canonical manifest; no network,
+  account or cloud service is involved.
+- Catalog installs pass the pinned hash to `kit:installFile`, which revalidates
+  the locally chosen manifest and rejects altered content before any write.
+  Id checks still prevent cross-kit overwrites.
+- `Kits: Browse Curated Catalog…` shows reviewed entries and offers a verified
+  install flow that always begins with a native file dialog.
+
 One-click kits bundle config + plugins + snippets + tasks:
 
 | Kit | Contents |
@@ -301,7 +312,7 @@ One-click kits bundle config + plugins + snippets + tasks:
 | Student / Teacher | Portfolio mode, Zen, classroom portable image, auto-save everywhere |
 
 - Kit manager UI: install/switch/update/export as a repo file — shipped in v0.39–0.41.
-- Kit marketplace curated by maintainers with security review.
+- Curated offline catalog with maintainer security review — shipped in v0.42; hosted marketplace remains out of scope for the local-first core.
 - Role-based onboarding: first-run asks "what do you build?" and offers one kit, skippable.
 
 **Exit criteria:** each kit passes a reference-project smoke test · switching kits does not corrupt settings or workspace state.

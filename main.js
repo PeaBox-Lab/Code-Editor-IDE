@@ -24,6 +24,7 @@ const kitHost = require('./main/kit-host');
 const firstPartyKits = require('./main/first-party-kits');
 const kitExport = require('./main/kit-export');
 const kitInstall = require('./main/kit-install');
+const kitCatalog = require('./main/kit-catalog');
 
 const PKG = (() => { try { return require('./package.json'); } catch { return {}; } })();
 
@@ -677,6 +678,8 @@ ipcMain.handle('plugin:firstParty', async () => firstPartyPlugins.list());
 
 ipcMain.handle('kit:firstParty', async () => firstPartyKits.list());
 
+ipcMain.handle('kit:catalog', async () => kitCatalog.list());
+
 ipcMain.handle('kit:list', async (_, payload) => {
   const root = payload && payload.root;
   if (!root) return { kits: [] };
@@ -689,7 +692,7 @@ kitExport.registerKitExportIpc({
 });
 
 kitInstall.registerKitInstallIpc({
-  ipcMain, dialog, app, fs, path, PB, writeFileAtomic,
+  ipcMain, dialog, app, fs, path, PB, crypto, writeFileAtomic,
   getWindow: () => win, assertWorkspaceDir, isInside, addAllowed,
   kitsDir: kitHost.KITS_DIR, manifestName: kitHost.MANIFEST
 });

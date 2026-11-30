@@ -7,6 +7,23 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.42.0] — 2026-11-30
+
+### Added
+
+- `kit:catalog` exposes a maintainer-reviewed offline catalog of first-party
+  kits, each pinned to the SHA-256 of its canonical manifest.
+- Catalog installs pass the pinned hash to `kit:installFile`; altered manifests
+  are rejected before any workspace write, while id checks still block
+  cross-kit overwrites.
+- `Kits: Browse Curated Catalog…` shows reviewed entries and starts a verified
+  native-dialog install flow.
+
+### Changed
+
+- Version bumped from 0.41.0 to 0.42.0. This fast-track slice produced no
+  release artifacts; validation, unit, lint and E2E gates ran.
+
 ## [0.41.0] — 2026-11-30
 
 ### Added
@@ -836,6 +853,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.42.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.42.0
 [0.41.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.41.0
 [0.40.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.40.0
 [0.39.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.39.0

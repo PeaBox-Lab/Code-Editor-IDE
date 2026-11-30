@@ -7,6 +7,7 @@
 const { _electron: electron } = require('playwright');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -16,7 +17,9 @@ const fixture = path.resolve(__dirname, 'fixture');
 const pkg = require('../package.json');
 const createdPath = path.join(fixture, 'src', 'created-by-test.js');
 const installSource = path.join(os.tmpdir(), 'peabox-kit-install-e2e.json');
+const catalogSource = path.join(os.tmpdir(), 'peabox-kit-catalog-e2e.json');
 const installedKitDir = path.join(fixture, '.peabox', 'kits', 'e2e.installed');
+const catalogKitDir = path.join(fixture, '.peabox', 'kits', 'peabox.go');
 const multiRoot = path.resolve(__dirname, 'multi-root-fixture');
 const multiRootFile = path.join(multiRoot, 'multi-root-only.js');
 const gitFixture = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-git-fixture-'));
@@ -147,6 +150,7 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(new Set(firstParty.commandIds).size, firstParty.commandIds.length);
     assert.ok(firstParty.commandIds.includes('kits.browse'));
     assert.ok(firstParty.commandIds.includes('kits.task'));
+    assert.ok(firstParty.commandIds.includes('kits.catalog'));
 
     // Role kits are declarative: nine built-ins plus a workspace-local fixture.
     const kits = await win.evaluate(async () => {
@@ -352,6 +356,70 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     await win.waitForSelector('#modal:not(.hidden)');
     assert.match(await win.textContent('#modalBody'), /Install from File…/);
     assert.match(await win.textContent('#modalBody'), /Update…/);
+    await win.locator('#modalFooter button').first().click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+
+    // The curated catalog pins canonical manifest hashes. An exported entry
+    // installs only when its locally chosen file still matches that hash.
+    const catalogEntry = await win.evaluate(async () => {
+      const result = await window.api.kits.catalog();
+      return (result.catalog.kits || []).find((kit) => kit.id === 'peabox.go');
+    });
+    assert.ok(catalogEntry);
+    assert.equal(catalogEntry.reviewed, true);
+    assert.match(catalogEntry.sha256, /^[a-f0-9]{64}$/);
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+    }, catalogSource);
+    const exportTarget = await win.evaluate(async (id) => {
+      const result = await window.api.kits.firstParty();
+      const kit = (result.kits || []).find((item) => item.id === id);
+      return window.api.kits.exportFile(kit);
+    }, catalogEntry.id);
+    assert.equal(exportTarget, catalogSource);
+    assert.equal(
+      crypto.createHash('sha256').update(fs.readFileSync(catalogSource, 'utf8')).digest('hex'),
+      catalogEntry.sha256
+    );
+
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+    }, catalogSource);
+    const catalogInstall = await win.evaluate(async (entry) => {
+      return window.api.kits.installFile({
+        root: window.PeaBoxRenderer.context.S.root,
+        expectedId: entry.id,
+        expectedSha256: entry.sha256
+      });
+    }, catalogEntry);
+    assert.equal(catalogInstall.ok, true);
+    assert.equal(catalogInstall.path, path.join(catalogKitDir, 'peabox-kit.json'));
+    assert.equal(
+      crypto.createHash('sha256').update(fs.readFileSync(catalogInstall.path, 'utf8')).digest('hex'),
+      catalogEntry.sha256
+    );
+
+    const tampered = JSON.parse(fs.readFileSync(catalogSource, 'utf8'));
+    tampered.name = 'Tampered Go Kit';
+    fs.writeFileSync(catalogSource, JSON.stringify(tampered));
+    const rejectedHash = await win.evaluate(async (entry) => {
+      return window.api.kits.installFile({
+        root: window.PeaBoxRenderer.context.S.root,
+        expectedId: entry.id,
+        expectedSha256: entry.sha256
+      });
+    }, catalogEntry);
+    assert.equal(rejectedHash.ok, false);
+    assert.match(rejectedHash.error, /hash/i);
+    assert.equal(
+      crypto.createHash('sha256').update(fs.readFileSync(catalogInstall.path, 'utf8')).digest('hex'),
+      catalogEntry.sha256
+    );
+
+    await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.openKitCatalog(); });
+    await win.waitForSelector('#modal:not(.hidden)');
+    assert.match(await win.textContent('#modalBody'), /Maintainer-reviewed offline catalog/);
+    assert.match(await win.textContent('#modalBody'), /Go \/ Cloud/);
     await win.locator('#modalFooter button').first().click();
     await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
 
@@ -1236,12 +1304,14 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(phase2Probe.capUsd, 1.25);
 
     assert.deepEqual(pageErrors, [], 'renderer threw uncaught errors');
-    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task, kit switch/task/export/install/update, MCP permission/audit, reviewable agent checkpoints, local context/skills, multimodal and cost controls');
+    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task, kit switch/task/export/install/update/curated catalog, MCP permission/audit, reviewable agent checkpoints, local context/skills, multimodal and cost controls');
   } finally {
     await app.close();
     try { fs.rmSync(createdPath, { force: true }); } catch { /* ignore */ }
     try { fs.rmSync(installSource, { force: true }); } catch { /* ignore */ }
+    try { fs.rmSync(catalogSource, { force: true }); } catch { /* ignore */ }
     try { fs.rmSync(installedKitDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    try { fs.rmSync(catalogKitDir, { recursive: true, force: true }); } catch { /* ignore */ }
     try { fs.rmSync(multiRoot, { recursive: true, force: true }); } catch { /* ignore */ }
     try { fs.rmSync(gitFixture, { recursive: true, force: true }); } catch { /* ignore */ }
   }
