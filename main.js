@@ -673,6 +673,16 @@ ipcMain.handle('plugin:list', async (_, payload) => {
   catch { return { plugins: [] }; }
 });
 
+ipcMain.handle('plugin:source', async (_, payload) => {
+  const root = payload && payload.root;
+  const id = payload && payload.id;
+  if (!root || !id) return { ok: false, error: 'Invalid plugin request.' };
+  try { return pluginHost.source(assertWorkspaceDir(root), id); }
+  catch (err) {
+    return { ok: false, error: String(err && err.message || err).slice(0, 300) };
+  }
+});
+
 ipcMain.handle('workspace:refresh', (_, dir) => tree(dir));
 ipcMain.handle('workspace:children', async (_, dir) => listDir(assertAllowed(dir), PB.DEFAULT_EXCLUDES));
 

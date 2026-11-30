@@ -1048,11 +1048,12 @@ test('Phase 2 helpers frame MCP messages, diff files, parse skills and price req
 test('plugin manifests enforce id, semver and permission allowlist', () => {
   const valid = PB.parsePluginManifest(JSON.stringify({
     id: 'Hello World!', version: '1.2.0', permissions: ['commands', 'files.read'],
-    activationEvents: ['onCommand:hello'],
+    main: 'src/hello.js', activationEvents: ['onCommand:hello'],
     contributions: { commands: [{ id: 'hello.run', label: 'Hello' }], views: ['hello'] }
   }));
   assert.equal(valid.ok, true);
   assert.equal(valid.plugin.id, 'hello-world');
+  assert.equal(valid.plugin.main, 'src/hello.js');
   assert.deepEqual(valid.plugin.permissions, ['commands', 'files.read']);
   assert.deepEqual(valid.plugin.contributions.commands, [{ id: 'hello.run', label: 'Hello' }]);
 
@@ -1067,13 +1068,38 @@ test('plugin manifests enforce id, semver and permission allowlist', () => {
   }));
   assert.equal(denied.ok, false);
   assert.match(denied.error, /Unknown plugin permission/);
+
+  const unsafeMain = PB.parsePluginManifest(JSON.stringify({
+    id: 'bad.main', version: '1.0.0', main: '../outside.js'
+  }));
+  assert.equal(unsafeMain.ok, false);
+  assert.match(unsafeMain.error, /safe relative \.js path/);
 });
 
-test('plugin host discovers manifests only from the plugins folder', () => {
+test('worker bootstrap keeps plugin API permission-gated and declared', () => {
+  const script = PB.buildPluginWorkerSource({
+    id: 'demo', permissions: ['commands'],
+    contributions: { commands: [{ id: 'demo.run' }] }
+  }, 'self.custom = 1;');
+  assert.match(script, /registerHandler/);
+  assert.match(script, /__has\('commands'\)/);
+  assert.match(script, /self\.custom = 1;/);
+  assert.doesNotMatch(script, /require\(/);
+});
+
+test('plugin host discovers manifests and reads only validated worker source', () => {
   const PH = require('../main/plugin-host');
-  const result = PH.list(path.resolve(__dirname, 'fixture'));
+  const root = path.resolve(__dirname, 'fixture');
+  const result = PH.list(root);
   assert.ok(result.plugins.some((p) => p.id === 'demo.hello' && !p.error));
   assert.deepEqual(PH.list(null), { plugins: [] });
+
+  const loaded = PH.source(root, 'demo.hello');
+  assert.equal(loaded.ok, true);
+  assert.equal(loaded.plugin.id, 'demo.hello');
+  assert.equal(loaded.plugin.main, 'hello.js');
+  assert.match(loaded.source, /registerHandler\('demo\.hello\.say'/);
+  assert.equal(PH.source(root, 'missing.plugin').ok, false);
 });
 
 test('release channel metadata keeps auto-update opt-in and feed explicit', () => {

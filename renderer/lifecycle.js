@@ -123,6 +123,8 @@ const {
 } = RendererShellSupport;
 const RendererPhase2 = window.PeaBoxRenderer && window.PeaBoxRenderer.phase2;
 if (!RendererPhase2) throw new Error('PeaBox Phase 2 module is missing.');
+const RendererPluginRuntime = window.PeaBoxRenderer && window.PeaBoxRenderer.pluginRuntime;
+if (!RendererPluginRuntime) throw new Error('PeaBox plugin runtime module is missing.');
 
 window.PeaBoxRenderer.host = {
   showModal, showView, reloadEntry, refreshExplorer, openFile, maybeRefreshGit,
@@ -467,13 +469,45 @@ function initPluginApi() {
   window.peabox.getActiveText = function () { const e = currentEntry(); return e ? e.model.getValue() : ''; };
 }
 
+let pluginLoadToken = 0;
+
+function pluginHostApi() {
+  return {
+    showMessage: (message) => toast(String(message || '').slice(0, 500), 'info', 3000),
+    getActiveFile: () => { const e = currentEntry(); return e ? e.path : null; },
+    getActiveText: () => { const e = currentEntry(); return e ? e.model.getValue().slice(0, 20000) : ''; }
+  };
+}
+
 async function loadPlugins() {
+  const token = ++pluginLoadToken;
+  RendererPluginRuntime.deactivateAll();
+  for (const previous of S.plugins || []) {
+    const commands = (previous.contributions && previous.contributions.commands) || [];
+    const ids = commands.map((c) => 'plugin.' + c.id);
+    S.pluginCommands = S.pluginCommands.filter((c) => ids.indexOf(c.id) < 0);
+  }
+  S.plugins = [];
   if (!api.plugins || !S.root) return;
   try {
     const result = await api.plugins.list(S.root);
+    if (token !== pluginLoadToken) return;
     const plugins = (result && result.plugins || []).filter((p) => !p.error);
     S.plugins = plugins;
+    const hostApi = pluginHostApi();
     for (const plugin of plugins) {
+      let active = false;
+      if (plugin.main && api.plugins.source) {
+        try {
+          const loaded = await api.plugins.source({ root: S.root, id: plugin.id });
+          if (token !== pluginLoadToken) return;
+          if (loaded && loaded.ok) {
+            await RendererPluginRuntime.activate(loaded.plugin || plugin, loaded.source, hostApi);
+            active = true;
+          }
+        } catch { /* activation failure leaves declared commands inactive */ }
+      }
+      if (token !== pluginLoadToken) return;
       const commands = plugin.contributions && plugin.contributions.commands || [];
       for (const command of commands) {
         const id = 'plugin.' + command.id;
@@ -481,7 +515,13 @@ async function loadPlugins() {
         S.pluginCommands.push({
           id,
           label: command.label,
-          run: () => toast(plugin.name + ': ' + command.label + ' is not activated yet.', 'info')
+          run: active
+            ? (args) => RendererPluginRuntime.invoke(plugin.id, command.id, args || {})
+                .catch((err) => {
+                  toast(err.message, 'error', 5000);
+                  return { ok: false, error: err.message };
+                })
+            : () => toast(plugin.name + ': ' + command.label + ' is not activated yet.', 'info')
         });
       }
     }

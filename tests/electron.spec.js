@@ -123,6 +123,21 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(pluginState.found, true);
     assert.equal(pluginState.command, true);
 
+    const sandbox = await win.evaluate(async () => {
+      const ns = window.PeaBoxRenderer;
+      const command = ns.context.S.pluginCommands.find((c) => c.id === 'plugin.demo.hello.say');
+      const result = command ? await command.run({}) : null;
+      return { result, status: ns.pluginRuntime.status() };
+    });
+    assert.deepEqual(sandbox.result, {
+      ok: true,
+      message: 'sandboxed-ok',
+      noNode: true,
+      noDom: true
+    });
+    assert.equal(sandbox.status.sandboxed, true);
+    assert.ok(sandbox.status.active.includes('demo.hello'));
+
     // Regression: a nested folder must render instead of crashing.
     await win.waitForSelector('.tree-row');
     await win.locator('.tree-row', { hasText: 'src' }).first().click();

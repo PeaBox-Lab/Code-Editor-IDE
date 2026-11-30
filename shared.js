@@ -2361,6 +2361,15 @@
         return { ok: false, error: 'Unknown plugin permission: ' + permissions[p] };
       }
     }
+    var main = str(data.main).trim().replace(/\\/g, '/').replace(/^\.\//, '');
+    if (main) {
+      var parts = main.split('/');
+      if (main.length > 200 || !/\.js$/i.test(main) || /^[A-Za-z]:/.test(main) ||
+          main.charAt(0) === '/' ||
+          parts.some(function (part) { return !part || part === '.' || part === '..'; })) {
+        return { ok: false, error: 'Plugin main must be a safe relative .js path.' };
+      }
+    }
     var contributions = data.contributions && typeof data.contributions === 'object' &&
       !Array.isArray(data.contributions) ? data.contributions : {};
     var commands = [];
@@ -2382,6 +2391,7 @@
         version: version,
         name: str(data.name || id).trim().slice(0, 120) || id,
         description: str(data.description).trim().slice(0, 500),
+        main: main,
         permissions: permissions,
         activationEvents: cleanList(data.activationEvents, 100, 120),
         contributions: {
@@ -2394,6 +2404,70 @@
         }
       }
     };
+  }
+
+  /* Builds the source for a Web Worker sandbox. The renderer appends plugin code
+     after this bootstrap; the worker never sees window, require or PeaBox IPC. */
+  function buildPluginWorkerSource(plugin, source) {
+    var p = plugin || {};
+    var commands = p.contributions && Array.isArray(p.contributions.commands)
+      ? p.contributions.commands.map(function (c) { return str(c && c.id); }) : [];
+    var lines = [
+      "'use strict';",
+      "var __pb = { id: " + JSON.stringify(str(p.id)) + ", permissions: " +
+        JSON.stringify(Array.isArray(p.permissions) ? p.permissions : []) +
+        ", commands: " + JSON.stringify(commands) +
+        ", handlers: Object.create(null), pending: Object.create(null), seq: 0 };",
+      "function __str(value) { return value === null || value === undefined ? '' : String(value); }",
+      "function __has(name) { return __pb.permissions.indexOf(name) >= 0; }",
+      "function __deny(name) { return Promise.reject(new Error('Plugin lacks permission: ' + name)); }",
+      "function __call(method, params) {",
+      "  var id = __pb.id + ':' + (++__pb.seq);",
+      "  var promise = new Promise(function (resolve, reject) { __pb.pending[id] = { resolve: resolve, reject: reject }; });",
+      "  self.postMessage({ type: 'call', id: id, method: method, params: params || {} });",
+      "  return promise;",
+      "}",
+      "self.peabox = {",
+      "  id: __pb.id,",
+      "  registerHandler: function (id, handler) {",
+      "    if (!__has('commands')) return false;",
+      "    var command = __str(id).trim();",
+      "    if (__pb.commands.indexOf(command) < 0 || typeof handler !== 'function') return false;",
+      "    __pb.handlers[command] = handler;",
+      "    return true;",
+      "  },",
+      "  showMessage: function (message) {",
+      "    return __has('commands') ? __call('showMessage', { message: __str(message).slice(0, 500) }) : __deny('commands');",
+      "  },",
+      "  getActiveFile: function () {",
+      "    return __has('files.read') ? __call('getActiveFile', {}) : __deny('files.read');",
+      "  },",
+      "  getActiveText: function () {",
+      "    return __has('files.read') ? __call('getActiveText', {}) : __deny('files.read');",
+      "  }",
+      "};",
+      "self.onmessage = function (event) {",
+      "  var msg = (event && event.data) || {};",
+      "  if (msg.type === 'callResult') {",
+      "    var pending = __pb.pending[msg.id];",
+      "    if (!pending) return;",
+      "    delete __pb.pending[msg.id];",
+      "    if (msg.ok) pending.resolve(msg.value); else pending.reject(new Error(__str(msg.error)));",
+      "    return;",
+      "  }",
+      "  if (msg.type === 'invoke') {",
+      "    var handler = __pb.handlers[msg.id];",
+      "    if (!handler) { self.postMessage({ type: 'result', id: msg.callId, ok: false, error: 'No handler for ' + __str(msg.id) }); return; }",
+      "    Promise.resolve().then(function () { return handler(msg.args || {}); }).then(",
+      "      function (value) { self.postMessage({ type: 'result', id: msg.callId, ok: true, value: value === undefined ? null : value }); },",
+      "      function (err) { self.postMessage({ type: 'result', id: msg.callId, ok: false, error: __str(err && err.message || err) }); }",
+      "    );",
+      "  }",
+      "};",
+      str(source),
+      "self.postMessage({ type: 'ready', pluginId: __pb.id });"
+    ];
+    return lines.join('\n');
   }
 
   /* Platform-aware guidance when node-pty has no matching native binary. */
@@ -2503,6 +2577,7 @@
     createTranslator: createTranslator,
     PLUGIN_PERMISSIONS: PLUGIN_PERMISSIONS,
     parsePluginManifest: parsePluginManifest,
+    buildPluginWorkerSource: buildPluginWorkerSource,
     terminalGuidance: terminalGuidance,
     portableDataDir: portableDataDir,
     LANGUAGES: LANGUAGES,

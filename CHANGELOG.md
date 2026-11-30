@@ -7,6 +7,24 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.36.0] — 2026-11-30
+
+### Added
+
+- `PB.buildPluginWorkerSource()` bootstraps a Web Worker sandbox with a
+  permission-gated API and only manifest-declared command handlers.
+- `main/plugin-host.js` now reads validated relative worker entries through the
+  path-confined `plugin:source` IPC channel.
+- `renderer/plugin-runtime.js` activates, invokes, times out and terminates
+  plugin workers; all bridged values are bounded and sanitized.
+- Unit and E2E coverage proves plugin code runs without `window`, `document`,
+  `require` or `process`.
+
+### Changed
+
+- Version bumped from 0.35.0 to 0.36.0. This fast-track slice produced no
+  release artifacts; validation, unit, lint and E2E gates ran.
+
 ## [0.35.0] — 2026-11-30
 
 ### Added
@@ -723,6 +741,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.36.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.36.0
 [0.35.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.35.0
 [0.34.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.34.0
 [0.33.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.33.0

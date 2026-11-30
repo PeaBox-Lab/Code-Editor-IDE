@@ -23,8 +23,8 @@ const REQUIRED = [
   'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
   'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
-  'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
+  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/plugin-runtime.js',
+  'renderer/lifecycle.js', 'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
   'locales/README.md', 'index.html', 'style.css', 'package.json',
   '.github/workflows/ci.yml'
 ];
@@ -54,8 +54,8 @@ const SCRIPTS = [
   'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
   'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
-  'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
+  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/plugin-runtime.js',
+  'renderer/lifecycle.js', 'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
   'tools/validate.js', 'tools/postinstall.js',
   'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
 ];
@@ -79,8 +79,8 @@ const RENDERER_MODULES = [
   'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
   'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
   'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
-  'renderer.js'
+  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/plugin-runtime.js',
+  'renderer/lifecycle.js', 'renderer.js'
 ];
 const renderer = RENDERER_MODULES.map(read).join('\n');
 const preload = read('preload.js');
@@ -101,11 +101,11 @@ const scriptOrder = [
   'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
   'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
   'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
-  'renderer.js'
+  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/plugin-runtime.js',
+  'renderer/lifecycle.js', 'renderer.js'
 ].map((file) => html.indexOf('src="' + file + '"'));
 if (!scriptOrder.every((index, i) => index >= 0 && (i === 0 || index > scriptOrder[i - 1]))) {
-  problems.push('index.html must load shared, locales, i18n, dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, shell-support, phase2, lifecycle, then renderer.js.');
+  problems.push('index.html must load shared, locales, i18n, dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, shell-support, phase2, plugin-runtime, lifecycle, then renderer.js.');
 }
 
 const hostMatch = read('renderer/lifecycle.js').match(/window\.PeaBoxRenderer\.host\s*=\s*\{([\s\S]*?)\};/);
@@ -684,31 +684,51 @@ for (const hint of ['Xcode Command Line Tools', 'build-essential', 'Visual Studi
   if (!troubleshooting.includes(hint)) problems.push('README troubleshooting is missing: ' + hint);
 }
 
-/* ---- plugin SDK foundation ---- */
+/* ---- plugin SDK foundation and worker sandbox ---- */
 
-if (!/\bparsePluginManifest\s*:/.test(sharedSource) || !/\bPLUGIN_PERMISSIONS\s*:/.test(sharedSource)) {
-  problems.push('shared.js must export the plugin manifest parser and permission allowlist.');
+if (!/\bparsePluginManifest\s*:/.test(sharedSource) || !/\bPLUGIN_PERMISSIONS\s*:/.test(sharedSource) ||
+    !/\bbuildPluginWorkerSource\s*:/.test(sharedSource)) {
+  problems.push('shared.js must export the plugin manifest parser, permission allowlist and worker bootstrap.');
 }
 const pluginHostSource = read('main/plugin-host.js');
-for (const token of ['PB.parsePluginManifest(', 'PLUGINS_DIR', 'MANIFEST']) {
+for (const token of ['PB.parsePluginManifest(', 'PLUGINS_DIR', 'MANIFEST', 'function source(', 'MAX_SOURCE_BYTES']) {
   if (!pluginHostSource.includes(token)) problems.push('main/plugin-host.js is missing: ' + token);
 }
 if (!main.includes("ipcMain.handle('plugin:list'")) {
   problems.push('main.js must expose the plugin:list channel.');
 }
-if (!read('preload.js').includes("invoke('plugin:list'")) {
-  problems.push('preload.js must expose plugins.list.');
+if (!main.includes("ipcMain.handle('plugin:source'")) {
+  problems.push('main.js must expose the path-confined plugin:source channel.');
+}
+const preloadSource = read('preload.js');
+if (!preloadSource.includes("invoke('plugin:list'") || !preloadSource.includes("invoke('plugin:source'")) {
+  problems.push('preload.js must expose plugins.list and plugins.source.');
+}
+if (!html.includes("worker-src 'self' blob:")) {
+  problems.push('index.html CSP must allow blob workers for the plugin sandbox.');
+}
+const pluginRuntimeSource = read('renderer/plugin-runtime.js');
+for (const token of ['buildPluginWorkerSource(', 'new Worker(url)', 'ns.pluginRuntime =']) {
+  if (!pluginRuntimeSource.includes(token)) problems.push('renderer/plugin-runtime.js is missing: ' + token);
 }
 const lifecycleSource = read('renderer/lifecycle.js');
 if (!lifecycleSource.includes('async function loadPlugins()') || !lifecycleSource.includes('runTaskFlow, loadPlugins')) {
   problems.push('renderer/lifecycle.js must register manifest-declared plugin contributions.');
 }
+if (!lifecycleSource.includes('RendererPluginRuntime.activate(') ||
+    !lifecycleSource.includes('RendererPluginRuntime.invoke(')) {
+  problems.push('renderer/lifecycle.js must activate and invoke sandboxed plugin workers.');
+}
 if (!read('renderer/workspace.js').includes('await bridge().loadPlugins()')) {
   problems.push('renderer/workspace.js must load plugins whenever a workspace is opened.');
 }
 const fixtureManifest = read('tests/fixture/.peabox/plugins/demo/peabox-plugin.json');
-if (!fixtureManifest.includes('"id": "demo.hello"')) {
-  problems.push('Plugin fixture manifest is missing the demo plugin id.');
+if (!fixtureManifest.includes('"id": "demo.hello"') || !fixtureManifest.includes('"main": "hello.js"')) {
+  problems.push('Plugin fixture manifest is missing the demo plugin id or worker entry.');
+}
+const fixtureWorker = read('tests/fixture/.peabox/plugins/demo/hello.js');
+if (!fixtureWorker.includes("registerHandler('demo.hello.say'")) {
+  problems.push('Plugin fixture worker is missing the declared command handler.');
 }
 
 /* ---- release channels and package-manager templates ---- */

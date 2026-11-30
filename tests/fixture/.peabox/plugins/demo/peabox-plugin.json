@@ -2,7 +2,8 @@
   "id": "demo.hello",
   "version": "1.0.0",
   "name": "Demo Plugin",
-  "description": "Manifest-only fixture for the plugin SDK smoke test.",
+  "description": "Sandboxed worker fixture for the plugin SDK smoke test.",
+  "main": "hello.js",
   "permissions": ["commands"],
   "activationEvents": ["onCommand:demo.hello.say"],
   "contributions": {

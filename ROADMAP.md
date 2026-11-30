@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.35.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.36.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -197,6 +197,17 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
   path-confined `plugin:list` IPC channel.
 - Validated command contributions register in the palette; no plugin code runs
   and plugins receive no Node or raw IPC access.
+
+### v0.36 — Sandboxed plugin workers · SHIPPED
+
+- `buildPluginWorkerSource()` bootstraps a Web Worker with a permission-gated
+  `self.peabox` API; only manifest-declared commands can register handlers.
+- `plugin:source` reads a validated relative worker entry from the authorized
+  workspace; no renderer-supplied path is trusted.
+- `renderer/plugin-runtime.js` activates, invokes, times out and terminates
+  workers; plugin results and API arguments are size-bounded and sanitized.
+- Unit and E2E coverage confirms the worker has no `window`, `document`,
+  `require` or `process`.
 
 - Plugin manifest: `id`, `version`, `permissions`, `activationEvents`, contributions (commands, views, languages, themes, snippets, kits).
 - Out-of-process/worker plugins with a narrow API; no Node access in the renderer.
