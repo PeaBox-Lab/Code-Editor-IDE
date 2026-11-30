@@ -118,6 +118,15 @@ directory must pass a write probe before PeaBox uses it. On a read-only USB
 volume the app falls back to the normal user profile and reports
 `portableFallback` through `app:info` instead of failing to start.
 
+## Release channels
+
+`app:info` and `release:info` report the channel derived from the version, plus
+`autoUpdate` and `configured` flags. Auto-update stays off unless `PB_AUTO_UPDATE=1`
+and a release environment supplies `PB_UPDATE_FEED`; the renderer cannot enable
+it on its own. Optional winget, Chocolatey and Homebrew Cask templates live in
+`packaging/` with `VERSION` and `SHA256` tokens. Fill those from a signed,
+published release only.
+
 ## CI secrets
 
 Store each credential as a protected CI secret and inject it only into the

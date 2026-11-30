@@ -16,7 +16,7 @@ const exists = (p) => fs.existsSync(path.join(root, p));
 const REQUIRED = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
-  'main/terminal-support.js', 'preload.js',
+  'main/terminal-support.js', 'main/release-channel.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -35,7 +35,11 @@ for (const file of REQUIRED) {
 for (const doc of [
   'LICENSE', 'ROADMAP.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'eslint.config.js',
   'SIGNING.md', 'docs/zero-setup.md', 'docs/demo/peabox-zero-setup.gif',
-  'docs/demo/peabox-zero-setup.mp4'
+  'docs/demo/peabox-zero-setup.mp4', 'packaging/README.md',
+  'packaging/winget/PeaBox.PeaBox-IDE.yaml',
+  'packaging/chocolatey/peabox-ide.nuspec',
+  'packaging/chocolatey/tools/chocolateyinstall.ps1',
+  'packaging/homebrew/peabox-ide.rb'
 ]) {
   if (!exists(doc)) problems.push('Missing required document/config: ' + doc);
 }
@@ -43,7 +47,7 @@ for (const doc of [
 const SCRIPTS = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
-  'main/terminal-support.js', 'preload.js',
+  'main/terminal-support.js', 'main/release-channel.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -672,6 +676,34 @@ if (!read('tools/postinstall.js').includes('PB.terminalGuidance(')) {
 const troubleshooting = read('README.md');
 for (const hint of ['Xcode Command Line Tools', 'build-essential', 'Visual Studio Build Tools']) {
   if (!troubleshooting.includes(hint)) problems.push('README troubleshooting is missing: ' + hint);
+}
+
+/* ---- release channels and package-manager templates ---- */
+
+const releaseSource = read('main/release-channel.js');
+for (const token of ['channelForVersion', 'PB_UPDATE_FEED', 'PB_AUTO_UPDATE']) {
+  if (!releaseSource.includes(token)) problems.push('main/release-channel.js is missing: ' + token);
+}
+if (!main.includes("ipcMain.handle('release:info'")) {
+  problems.push('main.js must expose the release:info channel.');
+}
+if (!main.includes('releaseChannel.info(')) {
+  problems.push('main.js must report release channel metadata.');
+}
+if (!read('preload.js').includes("info: () => invoke('release:info')")) {
+  problems.push('preload.js must expose release.info.');
+}
+for (const template of [
+  'packaging/winget/PeaBox.PeaBox-IDE.yaml',
+  'packaging/chocolatey/peabox-ide.nuspec',
+  'packaging/chocolatey/tools/chocolateyinstall.ps1',
+  'packaging/homebrew/peabox-ide.rb'
+]) {
+  const text = read(template);
+  if (!text.includes('VERSION')) problems.push('Release template is missing VERSION token: ' + template);
+  if (!text.includes('SHA256') && !text.includes('sha256')) {
+    problems.push('Release template is missing SHA256 token: ' + template);
+  }
 }
 
 const zeroSetupDoc = read('docs/zero-setup.md');

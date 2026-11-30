@@ -1045,6 +1045,27 @@ test('Phase 2 helpers frame MCP messages, diff files, parse skills and price req
   assert.equal(PB.summarizeMcpArgs({ a: 'x'.repeat(3000) }).length, 1200);
 });
 
+test('release channel metadata keeps auto-update opt-in and feed explicit', () => {
+  const RC = require('../main/release-channel');
+  assert.equal(RC.channelForVersion('0.34.0'), 'stable');
+  assert.equal(RC.channelForVersion('0.35.0-beta.1'), 'beta');
+  assert.equal(RC.channelForVersion('garbage'), 'stable');
+
+  const off = RC.info('0.34.0', {}, 'win32', 'x64');
+  assert.equal(off.channel, 'stable');
+  assert.equal(off.autoUpdate, false);
+  assert.equal(off.configured, false);
+  assert.equal(off.feed, '');
+
+  const on = RC.info('0.35.0-rc.2', {
+    PB_AUTO_UPDATE: '1', PB_UPDATE_FEED: ' https://example.test/update '
+  }, 'darwin', 'arm64');
+  assert.equal(on.channel, 'rc');
+  assert.equal(on.autoUpdate, true);
+  assert.equal(on.configured, true);
+  assert.equal(on.feed, 'https://example.test/update');
+});
+
 test('terminal guidance gives platform-specific recovery steps and keeps detail bounded', () => {
   assert.match(PB.terminalGuidance('win32', 'boom'), /Visual Studio Build Tools/);
   assert.match(PB.terminalGuidance('darwin'), /xcode-select --install/);

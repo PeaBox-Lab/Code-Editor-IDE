@@ -76,6 +76,12 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(typeof terminalStatus.prebuildFound, 'boolean');
     assert.equal(typeof terminalStatus.guidance, 'string');
 
+    const releaseInfo = await win.evaluate(() => window.api.release.info());
+    assert.equal(releaseInfo.version, pkg.version);
+    assert.equal(releaseInfo.channel, 'stable');
+    assert.equal(releaseInfo.autoUpdate, false);
+    assert.equal(releaseInfo.configured, false);
+
     // A skip link moves keyboard focus straight to the editor.
     assert.equal(await win.locator('.skip-link').count(), 1);
     await win.locator('.skip-link').focus();

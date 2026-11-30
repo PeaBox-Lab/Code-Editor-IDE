@@ -7,6 +7,23 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.34.0] — 2026-11-30
+
+### Added
+
+- `main/release-channel.js` and a `release:info` IPC channel reporting version,
+  stable/beta/rc channel, platform, architecture and explicit update-feed state.
+- `app:info` now includes the same release metadata.
+- winget, Chocolatey and Homebrew Cask templates under `packaging/`, using
+  `VERSION` and `SHA256` tokens for a published signed release.
+- `SIGNING.md` documents that auto-update stays off unless `PB_AUTO_UPDATE=1`
+  and `PB_UPDATE_FEED` are supplied by the release environment.
+
+### Changed
+
+- Version bumped from 0.33.0 to 0.34.0; Phase 3 is complete. This fast-track
+  slice produced no release artifacts; validation, unit, lint and E2E gates ran.
+
 ## [0.33.0] — 2026-11-30
 
 ### Added
@@ -689,6 +706,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.34.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.34.0
 [0.33.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.33.0
 [0.32.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.32.0
 [0.31.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.31.0

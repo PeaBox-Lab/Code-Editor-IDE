@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replace VERSION and SHA256 in tools\chocolateyinstall.ps1 before publishing. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>peabox-ide</id>
+    <version>VERSION</version>
+    <title>PeaBox IDE</title>
+    <authors>PeaBox</authors>
+    <licenseUrl>https://github.com/peabox/peabox-ide/blob/main/LICENSE</licenseUrl>
+    <projectUrl>https://github.com/peabox/peabox-ide</projectUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <description>Portable, local-first, all-language code editor.</description>
+    <tags>editor ide portable local-first</tags>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

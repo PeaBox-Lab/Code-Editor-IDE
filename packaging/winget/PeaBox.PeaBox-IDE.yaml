@@ -1,0 +1,22 @@
+PackageIdentifier: PeaBox.PeaBox-IDE
+PackageVersion: VERSION
+PackageLocale: en-US
+Publisher: PeaBox
+PublisherUrl: https://github.com/peabox
+PackageName: PeaBox IDE
+PackageUrl: https://github.com/peabox/peabox-ide
+License: MIT
+ShortDescription: Portable, local-first, all-language code editor
+Moniker: peabox
+Tags:
+  - editor
+  - ide
+  - portable
+Installers:
+  - Architecture: x64
+    InstallerType: exe
+    InstallerUrl: https://github.com/peabox/peabox-ide/releases/download/vVERSION/PeaBox-IDE-VERSION-Windows-x64-Installer.exe
+    InstallerSha256: SHA256
+    Scope: user
+ManifestType: singleton
+ManifestVersion: 1.6.0

@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.33.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.34.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -141,7 +141,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 
 ---
 
-## Phase 3 — Cross-Platform (v0.31–0.34) · IN PROGRESS
+## Phase 3 — Cross-Platform (v0.31–0.34) · COMPLETE
 
 **Goal:** "all developers" starts with all operating systems.
 
@@ -164,6 +164,13 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 - `terminal:status` reports whether node-pty loads, target platform/arch, Electron version and prebuild presence.
 - Platform-specific recovery guidance for Windows, macOS and Linux, shared by the main process and `postinstall`.
 - Terminal creation failures surface actionable steps instead of a Windows-only message; app boot is unaffected when node-pty is missing.
+
+### v0.34 — Release channels · SHIPPED
+
+- `main/release-channel.js` derives stable/beta/rc channels and reports opt-in auto-update state.
+- `release:info` and `app:info` expose channel metadata; updates require `PB_AUTO_UPDATE=1` and an explicit `PB_UPDATE_FEED`.
+- winget, Chocolatey and Homebrew Cask templates added under `packaging/` with `VERSION`/`SHA256` tokens.
+- Phase 3 closes here; optional installers stay secondary to the portable artifact.
 
 - macOS (Intel + Apple Silicon) and Linux (AppImage + deb) builds; CI matrix expanded.
 - Identical portable mode on every OS: data folder next to the executable.
@@ -301,7 +308,7 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.31     cross-platform portable parity (shipped)
 0.32     accessibility and i18n scaffolding (shipped)
 0.33     terminal prebuild reporting and graceful degradation (shipped)
-0.34     signing, updates, package-manager channels
+0.34     release channels and package-manager templates (shipped)
 0.35–38  plugin SDK + marketplace
 0.39–45  kits for every developer
 0.46–1.0 teams, remote workspaces, collaboration, enterprise

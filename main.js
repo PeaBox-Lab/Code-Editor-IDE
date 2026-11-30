@@ -15,6 +15,7 @@ const { pathToFileURL } = require('url');
 const writeFileAtomic = require('write-file-atomic');
 const PB = require('./shared');
 const terminalSupport = require('./main/terminal-support');
+const releaseChannel = require('./main/release-channel');
 
 const PKG = (() => { try { return require('./package.json'); } catch { return {}; } })();
 
@@ -542,8 +543,12 @@ ipcMain.handle('app:info', () => ({
   portableRequested: requestedPortable.active,
   portableFallback: portable.fallback,
   terminal: terminalSupport.status(),
+  release: releaseChannel.info(PKG.version, process.env, process.platform, process.arch),
   cli: cliTarget()
 }));
+
+ipcMain.handle('release:info', () =>
+  releaseChannel.info(PKG.version, process.env, process.platform, process.arch));
 
 ipcMain.handle('app:loadState', () => {
   const state = readState();

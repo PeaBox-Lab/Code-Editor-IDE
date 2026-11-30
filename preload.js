@@ -19,6 +19,10 @@ contextBridge.exposeInMainWorld('api', {
     close: (action) => invoke('app:close', action)
   },
 
+  release: {
+    info: () => invoke('release:info')
+  },
+
   workspace: {
     choose: () => invoke('workspace:choose'),
     load: (dir) => invoke('workspace:load', dir),
