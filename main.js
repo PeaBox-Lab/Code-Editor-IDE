@@ -16,6 +16,7 @@ const writeFileAtomic = require('write-file-atomic');
 const PB = require('./shared');
 const terminalSupport = require('./main/terminal-support');
 const releaseChannel = require('./main/release-channel');
+const pluginHost = require('./main/plugin-host');
 
 const PKG = (() => { try { return require('./package.json'); } catch { return {}; } })();
 
@@ -663,6 +664,13 @@ ipcMain.handle('workspace:load', async (_, dir) => {
   if (!known) return null;
   const rootPath = registerRoot(rp);
   return tree(rootPath);
+});
+
+ipcMain.handle('plugin:list', async (_, payload) => {
+  const root = payload && payload.root;
+  if (!root) return { plugins: [] };
+  try { return pluginHost.list(assertWorkspaceDir(root)); }
+  catch { return { plugins: [] }; }
 });
 
 ipcMain.handle('workspace:refresh', (_, dir) => tree(dir));

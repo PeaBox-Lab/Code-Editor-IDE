@@ -243,6 +243,7 @@ async function loadWorkspace(tree, options) {
   bridge().refreshGit();
   bridge().refreshBranches();
   api.workspace.watchStart(S.root).catch(() => {});
+  await bridge().loadPlugins().catch(() => {});
   bridge().persistSoon();
   if (!options.silent) toast('Opened ' + PB.basename(S.root), 'success', 1800);
 }

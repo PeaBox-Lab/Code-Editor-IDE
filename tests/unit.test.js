@@ -1045,6 +1045,37 @@ test('Phase 2 helpers frame MCP messages, diff files, parse skills and price req
   assert.equal(PB.summarizeMcpArgs({ a: 'x'.repeat(3000) }).length, 1200);
 });
 
+test('plugin manifests enforce id, semver and permission allowlist', () => {
+  const valid = PB.parsePluginManifest(JSON.stringify({
+    id: 'Hello World!', version: '1.2.0', permissions: ['commands', 'files.read'],
+    activationEvents: ['onCommand:hello'],
+    contributions: { commands: [{ id: 'hello.run', label: 'Hello' }], views: ['hello'] }
+  }));
+  assert.equal(valid.ok, true);
+  assert.equal(valid.plugin.id, 'hello-world');
+  assert.deepEqual(valid.plugin.permissions, ['commands', 'files.read']);
+  assert.deepEqual(valid.plugin.contributions.commands, [{ id: 'hello.run', label: 'Hello' }]);
+
+  const invalid = PB.parsePluginManifest(JSON.stringify({
+    id: 'bad', version: 'not-semver', permissions: ['node.raw']
+  }));
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.error, /version must be semver/);
+
+  const denied = PB.parsePluginManifest(JSON.stringify({
+    id: 'bad.permission', version: '1.0.0', permissions: ['node.raw']
+  }));
+  assert.equal(denied.ok, false);
+  assert.match(denied.error, /Unknown plugin permission/);
+});
+
+test('plugin host discovers manifests only from the plugins folder', () => {
+  const PH = require('../main/plugin-host');
+  const result = PH.list(path.resolve(__dirname, 'fixture'));
+  assert.ok(result.plugins.some((p) => p.id === 'demo.hello' && !p.error));
+  assert.deepEqual(PH.list(null), { plugins: [] });
+});
+
 test('release channel metadata keeps auto-update opt-in and feed explicit', () => {
   const RC = require('../main/release-channel');
   assert.equal(RC.channelForVersion('0.34.0'), 'stable');

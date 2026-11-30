@@ -16,7 +16,7 @@ const exists = (p) => fs.existsSync(path.join(root, p));
 const REQUIRED = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
-  'main/terminal-support.js', 'main/release-channel.js', 'preload.js',
+  'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -47,7 +47,7 @@ for (const doc of [
 const SCRIPTS = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
-  'main/terminal-support.js', 'main/release-channel.js', 'preload.js',
+  'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -544,6 +544,12 @@ if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/terminal-support.js')) {
   problems.push('electron-builder files must include main/terminal-support.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/release-channel.js')) {
+  problems.push('electron-builder files must include main/release-channel.js.');
+}
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/plugin-host.js')) {
+  problems.push('electron-builder files must include main/plugin-host.js.');
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
 }
@@ -676,6 +682,33 @@ if (!read('tools/postinstall.js').includes('PB.terminalGuidance(')) {
 const troubleshooting = read('README.md');
 for (const hint of ['Xcode Command Line Tools', 'build-essential', 'Visual Studio Build Tools']) {
   if (!troubleshooting.includes(hint)) problems.push('README troubleshooting is missing: ' + hint);
+}
+
+/* ---- plugin SDK foundation ---- */
+
+if (!/\bparsePluginManifest\s*:/.test(sharedSource) || !/\bPLUGIN_PERMISSIONS\s*:/.test(sharedSource)) {
+  problems.push('shared.js must export the plugin manifest parser and permission allowlist.');
+}
+const pluginHostSource = read('main/plugin-host.js');
+for (const token of ['PB.parsePluginManifest(', 'PLUGINS_DIR', 'MANIFEST']) {
+  if (!pluginHostSource.includes(token)) problems.push('main/plugin-host.js is missing: ' + token);
+}
+if (!main.includes("ipcMain.handle('plugin:list'")) {
+  problems.push('main.js must expose the plugin:list channel.');
+}
+if (!read('preload.js').includes("invoke('plugin:list'")) {
+  problems.push('preload.js must expose plugins.list.');
+}
+const lifecycleSource = read('renderer/lifecycle.js');
+if (!lifecycleSource.includes('async function loadPlugins()') || !lifecycleSource.includes('runTaskFlow, loadPlugins')) {
+  problems.push('renderer/lifecycle.js must register manifest-declared plugin contributions.');
+}
+if (!read('renderer/workspace.js').includes('await bridge().loadPlugins()')) {
+  problems.push('renderer/workspace.js must load plugins whenever a workspace is opened.');
+}
+const fixtureManifest = read('tests/fixture/.peabox/plugins/demo/peabox-plugin.json');
+if (!fixtureManifest.includes('"id": "demo.hello"')) {
+  problems.push('Plugin fixture manifest is missing the demo plugin id.');
 }
 
 /* ---- release channels and package-manager templates ---- */

@@ -1,4 +1,4 @@
-# PeaBox IDE v0.34.0
+# PeaBox IDE v0.35.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -75,6 +75,9 @@ cannot install software.
   External file changes are watched and protected against accidental overwrites.
 - **Extras** — notes scratchpad, Zen mode, environment switcher, deploy command,
   plugin commands, drag-and-drop file opening and a keyboard shortcut reference.
+- **Plugin SDK foundation** — manifests in `.peabox/plugins/<id>/peabox-plugin.json`
+  declare a permission allowlist and contributions; validated commands appear in
+  the palette without executing plugin code or granting Node/IPC access.
 - **Security** — sandboxed renderer, context isolation, strict CSP, path
   confinement to workspace roots, atomic writes, shell-free process execution,
   encrypted keys and a static validator that enforces these rules in CI.

@@ -105,6 +105,24 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
       { timeout: 15000 }
     );
 
+    // Plugin manifests are discovered from the authorized workspace and only
+    // their declared contributions are registered; no plugin code is executed.
+    await win.waitForFunction(
+      () => window.PeaBoxRenderer.context.S.pluginCommands.some((c) => c.id === 'plugin.demo.hello.say'),
+      null,
+      { timeout: 5000 }
+    );
+    const pluginState = await win.evaluate(async () => {
+      const root = window.PeaBoxRenderer.context.S.root;
+      const result = await window.api.plugins.list(root);
+      return {
+        found: (result.plugins || []).some((p) => p.id === 'demo.hello' && !p.error),
+        command: window.PeaBoxRenderer.context.S.pluginCommands.some((c) => c.id === 'plugin.demo.hello.say')
+      };
+    });
+    assert.equal(pluginState.found, true);
+    assert.equal(pluginState.command, true);
+
     // Regression: a nested folder must render instead of crashing.
     await win.waitForSelector('.tree-row');
     await win.locator('.tree-row', { hasText: 'src' }).first().click();

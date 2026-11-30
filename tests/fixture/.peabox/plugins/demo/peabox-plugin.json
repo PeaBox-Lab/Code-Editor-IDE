@@ -1,0 +1,13 @@
+{
+  "id": "demo.hello",
+  "version": "1.0.0",
+  "name": "Demo Plugin",
+  "description": "Manifest-only fixture for the plugin SDK smoke test.",
+  "permissions": ["commands"],
+  "activationEvents": ["onCommand:demo.hello.say"],
+  "contributions": {
+    "commands": [
+      { "id": "demo.hello.say", "label": "Demo: Say Hello" }
+    ]
+  }
+}

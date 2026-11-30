@@ -135,7 +135,7 @@ window.PeaBoxRenderer.host = {
   closeEntry, saveFile, showContextMenu,
   syncSplitModel, refreshOutline, editorAction, openLargeFileViewer,
   openMarkdownPreview, generateDocsFlow, stashBrowserFlow, toggleZenMode,
-  toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow
+  toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow, loadPlugins
 };
 
 // Monaco cancels in-flight word-highlight requests when the editor model changes.
@@ -466,6 +466,27 @@ function initPluginApi() {
   window.peabox.getActiveFile = function () { const e = currentEntry(); return e ? e.path : null; };
   window.peabox.getActiveText = function () { const e = currentEntry(); return e ? e.model.getValue() : ''; };
 }
+
+async function loadPlugins() {
+  if (!api.plugins || !S.root) return;
+  try {
+    const result = await api.plugins.list(S.root);
+    const plugins = (result && result.plugins || []).filter((p) => !p.error);
+    S.plugins = plugins;
+    for (const plugin of plugins) {
+      const commands = plugin.contributions && plugin.contributions.commands || [];
+      for (const command of commands) {
+        const id = 'plugin.' + command.id;
+        if (S.pluginCommands.some((c) => c.id === id)) continue;
+        S.pluginCommands.push({
+          id,
+          label: command.label,
+          run: () => toast(plugin.name + ': ' + command.label + ' is not activated yet.', 'info')
+        });
+      }
+    }
+  } catch { /* plugin discovery must never block workspace loading */ }
+}
 async function deployFlow() {
   const s = settings();
   let cmd = s.deployCommand || '';
@@ -736,6 +757,7 @@ function onWorkspaceChanged() {
     S.fileIndexRoot = null;
     if (S.root) refreshExplorer();
     maybeRefreshGit();
+    loadPlugins().catch(() => {});
   }, 500);
 }
 

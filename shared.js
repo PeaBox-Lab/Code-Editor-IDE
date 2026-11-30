@@ -2324,6 +2324,78 @@
 
   /* Portable data directory resolution. The renderer never chooses this path;
      only main passes its own environment, executable path and marker state. */
+  /* Plugin manifest contract. Parsing is pure so the main process and tests
+     enforce exactly the same shape before any plugin is registered. */
+  var PLUGIN_PERMISSIONS = [
+    'commands', 'files.read', 'files.write', 'workspace', 'terminal', 'language', 'theme'
+  ];
+
+  function cleanList(value, maxItems, maxLen) {
+    var out = [];
+    if (!Array.isArray(value)) return out;
+    for (var i = 0; i < value.length && out.length < maxItems; i++) {
+      var item = str(value[i]).trim().slice(0, maxLen);
+      if (item && out.indexOf(item) < 0) out.push(item);
+    }
+    return out;
+  }
+
+  function parsePluginManifest(text) {
+    var data;
+    try { data = JSON.parse(str(text)); }
+    catch (err) { return { ok: false, error: 'Invalid plugin JSON: ' + err.message }; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { ok: false, error: 'Plugin manifest must be an object.' };
+    }
+    var id = str(data.id).trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(id)) {
+      return { ok: false, error: 'Plugin id must be 2-64 lowercase characters.' };
+    }
+    var version = str(data.version).trim();
+    if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+      return { ok: false, error: 'Plugin version must be semver.' };
+    }
+    var permissions = cleanList(data.permissions, 16, 64);
+    for (var p = 0; p < permissions.length; p++) {
+      if (PLUGIN_PERMISSIONS.indexOf(permissions[p]) < 0) {
+        return { ok: false, error: 'Unknown plugin permission: ' + permissions[p] };
+      }
+    }
+    var contributions = data.contributions && typeof data.contributions === 'object' &&
+      !Array.isArray(data.contributions) ? data.contributions : {};
+    var commands = [];
+    if (Array.isArray(contributions.commands)) {
+      for (var i = 0; i < contributions.commands.length && commands.length < 100; i++) {
+        var entry = contributions.commands[i] || {};
+        var cid = str(entry.id).trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+        var label = str(entry.label).trim().slice(0, 120);
+        if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(cid) || !label) continue;
+        if (!commands.some(function (c) { return c.id === cid; })) {
+          commands.push({ id: cid, label: label });
+        }
+      }
+    }
+    return {
+      ok: true,
+      plugin: {
+        id: id,
+        version: version,
+        name: str(data.name || id).trim().slice(0, 120) || id,
+        description: str(data.description).trim().slice(0, 500),
+        permissions: permissions,
+        activationEvents: cleanList(data.activationEvents, 100, 120),
+        contributions: {
+          commands: commands,
+          views: cleanList(contributions.views, 100, 120),
+          languages: cleanList(contributions.languages, 100, 120),
+          themes: cleanList(contributions.themes, 100, 120),
+          snippets: cleanList(contributions.snippets, 100, 120),
+          kits: cleanList(contributions.kits, 100, 120)
+        }
+      }
+    };
+  }
+
   /* Platform-aware guidance when node-pty has no matching native binary. */
   function terminalGuidance(platform, detail) {
     var p = str(platform || (typeof process !== 'undefined' && process.platform) || '');
@@ -2429,6 +2501,8 @@
     sanitizeMcpServers: sanitizeMcpServers,
     summarizeMcpArgs: summarizeMcpArgs,
     createTranslator: createTranslator,
+    PLUGIN_PERMISSIONS: PLUGIN_PERMISSIONS,
+    parsePluginManifest: parsePluginManifest,
     terminalGuidance: terminalGuidance,
     portableDataDir: portableDataDir,
     LANGUAGES: LANGUAGES,

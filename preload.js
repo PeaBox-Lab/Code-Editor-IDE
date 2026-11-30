@@ -23,6 +23,10 @@ contextBridge.exposeInMainWorld('api', {
     info: () => invoke('release:info')
   },
 
+  plugins: {
+    list: (root) => invoke('plugin:list', { root })
+  },
+
   workspace: {
     choose: () => invoke('workspace:choose'),
     load: (dir) => invoke('workspace:load', dir),

@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.34.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.35.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -185,9 +185,18 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 
 ---
 
-## Phase 4 — Ecosystem (v0.35–0.38)
+## Phase 4 — Ecosystem (v0.35–0.38) · IN PROGRESS
 
 **Goal:** let others extend PeaBox without weakening the sandbox.
+
+### v0.35 — Plugin SDK foundation · SHIPPED
+
+- Pure `parsePluginManifest()` contract for `id`, semver `version`, permissions,
+  activation events and command/view/language/theme/snippet/kit contributions.
+- Local discovery from `.peabox/plugins/<folder>/peabox-plugin.json` via the
+  path-confined `plugin:list` IPC channel.
+- Validated command contributions register in the palette; no plugin code runs
+  and plugins receive no Node or raw IPC access.
 
 - Plugin manifest: `id`, `version`, `permissions`, `activationEvents`, contributions (commands, views, languages, themes, snippets, kits).
 - Out-of-process/worker plugins with a narrow API; no Node access in the renderer.
@@ -309,7 +318,8 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.32     accessibility and i18n scaffolding (shipped)
 0.33     terminal prebuild reporting and graceful degradation (shipped)
 0.34     release channels and package-manager templates (shipped)
-0.35–38  plugin SDK + marketplace
+0.35     plugin SDK foundation (shipped)
+0.36–38  sandboxed worker plugins, registry, CLI and first-party migrations
 0.39–45  kits for every developer
 0.46–1.0 teams, remote workspaces, collaboration, enterprise
 ```

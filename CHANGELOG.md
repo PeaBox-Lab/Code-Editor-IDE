@@ -7,6 +7,23 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.35.0] — 2026-11-30
+
+### Added
+
+- `PB.parsePluginManifest()` and `PB.PLUGIN_PERMISSIONS` define the plugin
+  manifest contract with a strict permission allowlist and bounded contributions.
+- `main/plugin-host.js` and `plugin:list` discover manifests from
+  `.peabox/plugins/<folder>/peabox-plugin.json` inside the authorized workspace.
+- Validated plugin command contributions register in the command palette through
+  the existing narrow `window.peabox` API; no plugin code is executed yet.
+- Unit and E2E coverage for manifest validation and workspace-scoped discovery.
+
+### Changed
+
+- Version bumped from 0.34.0 to 0.35.0, opening Phase 4. This fast-track slice
+  produced no release artifacts; validation, unit, lint and E2E gates ran.
+
 ## [0.34.0] — 2026-11-30
 
 ### Added
@@ -706,6 +723,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.35.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.35.0
 [0.34.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.34.0
 [0.33.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.33.0
 [0.32.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.32.0
