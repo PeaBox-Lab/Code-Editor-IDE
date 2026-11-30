@@ -1,6 +1,6 @@
 {
   "name": "peabox-ide",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "private": true,
   "description": "A fast, local-first desktop code editor with a lazy explorer, async search, Git integration, runtimes, terminals and crash recovery.",
   "main": "main.js",
@@ -72,6 +72,7 @@
       "main/registry-key.js",
       "main/kit-host.js",
       "main/first-party-kits.js",
+      "main/kit-export.js",
       "preload.js",
       "renderer.js",
       "renderer/**/*",

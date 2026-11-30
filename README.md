@@ -1,4 +1,4 @@
-# PeaBox IDE v0.39.0
+# PeaBox IDE v0.40.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -86,8 +86,11 @@ cannot install software.
   checks plugins entirely offline.
 - **Role kits** — nine first-party kits and workspace-local
   `.peabox/kits/<id>/peabox-kit.json` manifests declare settings patches, plugin
-  references, snippets and task templates. `Kits: Browse Local Kits` applies only
-  allowlisted, sanitized settings; kit commands are declarations, not executed code.
+  references, snippets and task templates. `Kits: Browse Local Kits` switches
+  kits reversibly, captures only allowlisted values, and exports a validated
+  manifest through a native file dialog. Applied snippets join Insert Snippet;
+  task templates run only after an explicit review step, and plugin references
+  remain declarations.
 - **Security** — sandboxed renderer, context isolation, strict CSP, path
   confinement to workspace roots, atomic writes, shell-free process execution,
   encrypted keys and a static validator that enforces these rules in CI.

@@ -32,7 +32,8 @@ contextBridge.exposeInMainWorld('api', {
 
   kits: {
     firstParty: () => invoke('kit:firstParty'),
-    list: (root) => invoke('kit:list', { root })
+    list: (root) => invoke('kit:list', { root }),
+    exportFile: (kit) => invoke('kit:exportFile', { kit })
   },
 
   workspace: {

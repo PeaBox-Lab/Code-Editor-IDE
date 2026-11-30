@@ -7,6 +7,25 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.40.0] — 2026-11-30
+
+### Added
+
+- `activeKits` persists one sanitized activation record per settings profile.
+  Switching kits restores the captured baseline before applying the new patch,
+  preserving unrelated settings and other profiles.
+- Applied kit snippets appear in Insert Snippet. `Kits: Run Active Kit Task…`
+  lists kit task templates and requires an explicit review before terminal input.
+- `kit:exportFile` writes a re-validated canonical kit manifest to the JSON path
+  chosen in a native save dialog; the renderer cannot choose a write path.
+- The kit browser shows the active kit and offers switch, restore and export
+  actions. Plugin references remain declarations.
+
+### Changed
+
+- Version bumped from 0.39.0 to 0.40.0. This fast-track slice produced no
+  release artifacts; validation, unit, lint and E2E gates ran.
+
 ## [0.39.0] — 2026-11-30
 
 ### Added
@@ -800,6 +819,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.40.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.40.0
 [0.39.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.39.0
 [0.38.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.38.0
 [0.37.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.37.0

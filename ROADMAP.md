@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.39.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.40.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -26,7 +26,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 | 2 | 0.27–0.30 | Private Agentic IDE | Months 3–6 | Reviewable multi-file agent with MCP + checkpoints, fully local-capable |
 | 3 | 0.31–0.34 | Cross-Platform | Months 4–7 (parallel) | Windows/macOS/Linux portable builds, signed Windows release |
 | 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + sandboxed workers + signed static registry verification + first-party manifests |
-| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests + safe one-click settings apply; full install/switch tracked in later slices |
+| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests, reversible switching, snippet/task use and local export; marketplace/onboarding tracked later |
 | 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Remote workspaces, collaboration, enterprise controls |
 
 ---
@@ -261,6 +261,19 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
   workspace kits in a read-only browser with an explicit apply action.
 - `PB.applyKitSettings()` applies only sanitized allowlisted values to the active
   profile; plugin, snippet and task declarations are not executed in this slice.
+
+### v0.40 — Reversible kit switching · SHIPPED
+
+- `activeKits` state stores a per-profile activation record with the exact
+  allowlisted values captured before a kit was applied. Switching restores that
+  baseline first, so unrelated settings and other profiles survive.
+- Applied kit snippets are available from Insert Snippet. Kit task templates are
+  available from `Kits: Run Active Kit Task…` only after an explicit review step;
+  nothing runs merely because a kit was selected.
+- `kit:exportFile` writes a re-validated canonical kit manifest to a JSON path
+  chosen through a native save dialog. The renderer never supplies a write path.
+- The kit browser shows the active kit, offers switch/restore/export, and keeps
+  plugin references as declarations.
 
 One-click kits bundle config + plugins + snippets + tasks:
 

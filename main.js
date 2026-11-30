@@ -22,6 +22,7 @@ const registryKey = require('./main/registry-key');
 const firstPartyPlugins = require('./main/first-party-plugins');
 const kitHost = require('./main/kit-host');
 const firstPartyKits = require('./main/first-party-kits');
+const kitExport = require('./main/kit-export');
 
 const PKG = (() => { try { return require('./package.json'); } catch { return {}; } })();
 
@@ -680,6 +681,10 @@ ipcMain.handle('kit:list', async (_, payload) => {
   if (!root) return { kits: [] };
   try { return kitHost.list(assertWorkspaceDir(root)); }
   catch { return { kits: [] }; }
+});
+
+kitExport.registerKitExportIpc({
+  ipcMain, dialog, app, path, PB, writeFileAtomic, getWindow: () => win
 });
 
 ipcMain.handle('plugin:list', async (_, payload) => {

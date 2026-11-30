@@ -1368,6 +1368,123 @@ test('first-party kits use the same contract with stable role ids', () => {
   }
 });
 
+test('kit activation records restore only the captured settings', () => {
+  assert.deepEqual(PB.defaultState().activeKits, {});
+  const activation = PB.sanitizeKitActivation({
+    kitId: 'Fixture.Local',
+    version: '1.0.0',
+    name: 'Fixture Kit',
+    baseline: {
+      tabSize: 2, theme: 'dark',
+      ai: { enabled: true, keys: { secret: 'ignored' } }
+    },
+    snippets: [{ language: 'Markdown', prefix: 'fixture', body: '- [ ] ${1:task}$0' }],
+    tasks: [{ id: 'fixture.check', label: 'Check', command: 'npm test' }],
+    appliedAt: '2026-11-30T12:00:00.000Z'
+  });
+  assert.equal(activation.kitId, 'fixture.local');
+  assert.equal(activation.baseline.tabSize, 2);
+  assert.equal(activation.baseline.fontFamily, undefined);
+  assert.equal(activation.baseline.ai, undefined);
+  assert.deepEqual(activation.snippets, [
+    { language: 'markdown', prefix: 'fixture', body: '- [ ] ${1:task}$0' }
+  ]);
+  assert.deepEqual(activation.tasks, [
+    { id: 'fixture.check', label: 'Check', command: 'npm test' }
+  ]);
+
+  const current = PB.defaultSettings();
+  current.tabSize = 8;
+  current.wordWrap = true;
+  current.fontFamily = 'Other Font';
+  const restored = PB.restoreKitSettings(current, activation);
+  assert.equal(restored.tabSize, 2);
+  assert.equal(restored.theme, 'dark');
+  assert.equal(restored.wordWrap, true);
+  assert.equal(restored.fontFamily, 'Other Font');
+  assert.equal(PB.restoreKitSettings(current, null).tabSize, 8);
+
+  const state = PB.sanitizeState({
+    activeKits: {
+      default: activation,
+      work: { kitId: '../bad', baseline: {} },
+      personal: { kitId: 'peabox.go', baseline: { tabSize: 4 } }
+    }
+  });
+  assert.deepEqual(Object.keys(state.activeKits).sort(), ['default', 'personal']);
+  assert.equal(state.activeKits.personal.baseline.tabSize, 4);
+  assert.equal(PB.sanitizeKitActivation(null), null);
+});
+
+test('kit manifests serialize to a canonical re-parsable export', () => {
+  const text = PB.serializeKitManifest({
+    id: 'fixture.local',
+    version: '1.0.0',
+    name: 'Fixture Kit',
+    description: 'Exported from the active workspace.',
+    settings: {
+      tabSize: 99, theme: 'light',
+      ai: { enabled: true, keys: { secret: 'ignored' } }
+    },
+    plugins: ['demo.hello'],
+    snippets: [{ language: 'Markdown', prefix: 'fixture', body: '- [ ] ${1:task}$0' }],
+    tasks: [{ id: 'fixture.check', label: 'Check', command: 'npm test' }]
+  });
+  const data = JSON.parse(text);
+  assert.equal(data.schema, 1);
+  assert.equal(data.settings.tabSize, 8);
+  assert.equal(data.settings.monacoTheme, 'peabox-light');
+  assert.equal(data.settings.ai, undefined);
+  assert.deepEqual(data.snippets, [
+    { language: 'markdown', prefix: 'fixture', body: '- [ ] ${1:task}$0' }
+  ]);
+  assert.equal(PB.parseKitManifest(text).ok, true);
+  assert.equal(PB.serializeKitManifest({}), '');
+});
+
+test('kit export IPC validates the manifest and writes only a native-dialog path', async () => {
+  const KE = require('../main/kit-export');
+  const handlers = new Map();
+  let written = null;
+  const target = path.join(os.tmpdir(), 'peabox-kit-export-test.json');
+  const dialog = { showSaveDialog: async () => ({ canceled: false, filePath: target }) };
+  const registered = KE.registerKitExportIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    dialog,
+    app: { getPath: () => os.tmpdir() },
+    path,
+    PB,
+    writeFileAtomic: { sync: (file, text, options) => { written = { file, text, options }; } },
+    getWindow: () => null
+  });
+  assert.deepEqual(registered.channels, [KE.KIT_EXPORT_CHANNEL]);
+  assert.deepEqual([...handlers.keys()], ['kit:exportFile']);
+
+  const result = await handlers.get(KE.KIT_EXPORT_CHANNEL)({}, {
+    kit: { schema: 1, id: 'fixture.local', version: '1.0.0', name: 'Fixture Kit', settings: { tabSize: 4 } }
+  });
+  assert.equal(result, target);
+  assert.equal(written.file, target);
+  assert.equal(written.options.fsync, true);
+  assert.equal(PB.parseKitManifest(written.text).ok, true);
+
+  await assert.rejects(
+    handlers.get(KE.KIT_EXPORT_CHANNEL)({}, { kit: {} }),
+    /Invalid kit manifest/
+  );
+  dialog.showSaveDialog = async () => ({ canceled: true });
+  assert.equal(await handlers.get(KE.KIT_EXPORT_CHANNEL)({}, {
+    kit: { schema: 1, id: 'fixture.local', version: '1.0.0' }
+  }), null);
+  dialog.showSaveDialog = async () => ({ canceled: false, filePath: target.replace(/\.json$/, '.txt') });
+  await assert.rejects(
+    handlers.get(KE.KIT_EXPORT_CHANNEL)({}, {
+      kit: { schema: 1, id: 'fixture.local', version: '1.0.0' }
+    }),
+    /\.json file/
+  );
+});
+
 test('plugin CLI scaffolds and validates a worker plugin', () => {
   const cli = path.resolve(__dirname, '..', 'tools', 'plugin-cli.js');
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-cli-'));

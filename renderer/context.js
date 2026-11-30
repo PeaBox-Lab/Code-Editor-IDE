@@ -79,9 +79,13 @@
   };
 
   const settings = () => S.state.settings;
+  const activeKit = () => {
+    const profileId = (settings().activeProfileId) || 'default';
+    return (S.state.activeKits && S.state.activeKits[profileId]) || null;
+  };
   const currentEntry = () => (S.current ? S.models.get(S.current) : null);
   const nameOf = (p) => PB.basename(p);
   const notify = (message, type, timeout) => dom.toast(message, type, timeout);
 
-  ns.context = { S, settings, currentEntry, nameOf, notify };
+  ns.context = { S, settings, activeKit, currentEntry, nameOf, notify };
 })(window);

@@ -9,7 +9,7 @@
   const PB = win.PeaBoxShared;
   const api = win.api;
   const { $, el, setHidden, toast } = ns.dom;
-  const { S, settings, currentEntry, nameOf } = ns.context;
+  const { S, settings, activeKit, currentEntry, nameOf } = ns.context;
   const {
     resolvedTheme, resolvedMonacoTheme, applyTheme, applyTerminalThemes,
     applyEditorOptions, persistSoon
@@ -234,6 +234,13 @@ async function insertSnippetFlow() {
   const langId = entry.model.getLanguageId();
   let snippets = PB.snippetsFor(langId);
   if (!snippets.length && entry.path) snippets = PB.snippetsFor(PB.extname(entry.path));
+  const activation = activeKit();
+  const kitSnippets = activation && activation.snippets ? activation.snippets : [];
+  const fromKit = kitSnippets.map((snippet) => ({
+    name: snippet.prefix + ' · ' + (activation.name || 'Kit'),
+    body: snippet.body
+  }));
+  snippets = fromKit.concat(snippets);
   if (!snippets.length) { toast('No snippets available for ' + languageLabel(entry) + '.', 'info', 2500); return; }
 
   const body = el('div');

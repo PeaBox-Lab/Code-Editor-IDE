@@ -144,6 +144,7 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     }
     assert.equal(new Set(firstParty.commandIds).size, firstParty.commandIds.length);
     assert.ok(firstParty.commandIds.includes('kits.browse'));
+    assert.ok(firstParty.commandIds.includes('kits.task'));
 
     // Role kits are declarative: nine built-ins plus a workspace-local fixture.
     const kits = await win.evaluate(async () => {
@@ -199,8 +200,88 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     await win.waitForSelector('#modal:not(.hidden)');
     assert.match(await win.textContent('#modalBody'), /Fixture Kit/);
     assert.match(await win.textContent('#modalBody'), /Web \/ JS/);
+    assert.match(await win.textContent('#modalBody'), /Switching captures only the values/);
     await win.locator('#modalFooter button').first().click();
     await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+
+    // Switching kits restores the captured baseline before applying the next
+    // patch. Unrelated settings and the profile snapshot must survive.
+    const switched = await win.evaluate(async () => {
+      const ns = window.PeaBoxRenderer;
+      const s = ns.context.settings();
+      s.fontFamily = 'Switch Test Font';
+      const before = { tabSize: s.tabSize, formatOnSave: s.formatOnSave, fontFamily: s.fontFamily };
+      const builtIn = await window.api.kits.firstParty();
+      const local = await window.api.kits.list(ns.context.S.root);
+      const web = builtIn.kits.find((kit) => kit.id === 'peabox.web');
+      const python = builtIn.kits.find((kit) => kit.id === 'peabox.python');
+      const fixture = local.kits.find((kit) => kit.id === 'fixture.local');
+      ns.lifecycle.switchKit(web);
+      const afterWeb = { tabSize: s.tabSize, formatOnSave: s.formatOnSave, fontFamily: s.fontFamily };
+      ns.lifecycle.switchKit(python);
+      const afterPython = { tabSize: s.tabSize, formatOnSaveLanguages: s.formatOnSaveLanguages, fontFamily: s.fontFamily };
+      ns.lifecycle.switchKit(fixture);
+      const activation = ns.context.activeKit();
+      return {
+        before,
+        afterWeb,
+        afterPython,
+        activeId: activation && activation.kitId,
+        snippets: activation ? activation.snippets.map((item) => item.prefix) : [],
+        tasks: activation ? activation.tasks.map((item) => item.id) : [],
+        profileMatches: s.profiles[s.activeProfileId].tabSize === s.tabSize
+      };
+    });
+    assert.equal(switched.afterWeb.tabSize, 2);
+    assert.equal(switched.afterWeb.formatOnSave, true);
+    assert.equal(switched.afterWeb.fontFamily, 'Switch Test Font');
+    assert.equal(switched.afterPython.tabSize, 4);
+    assert.match(switched.afterPython.formatOnSaveLanguages, /python/);
+    assert.equal(switched.activeId, 'fixture.local');
+    assert.deepEqual(switched.snippets, ['fixture']);
+    assert.deepEqual(switched.tasks, ['fixture.check']);
+    assert.equal(switched.profileMatches, true);
+
+    // Kit tasks are data: the browser lists them, but terminal input requires
+    // a second explicit confirmation.
+    await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.runKitTaskFlow(); });
+    await win.waitForSelector('#modal:not(.hidden)');
+    assert.match(await win.textContent('#modalBody'), /Fixture: Check/);
+    assert.match(await win.textContent('#modalBody'), /npm test/);
+    await win.locator('#modalFooter button').first().click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+
+    const exportPath = path.join(os.tmpdir(), 'peabox-kit-export-e2e.json');
+    await app.evaluate(({ dialog }, target) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: target });
+    }, exportPath);
+    const exported = await win.evaluate(async () => {
+      const ns = window.PeaBoxRenderer;
+      const local = await window.api.kits.list(ns.context.S.root);
+      const kit = (local.kits || []).find((item) => item.id === 'fixture.local');
+      return window.api.kits.exportFile(kit);
+    });
+    assert.equal(exported, exportPath);
+    const exportedKit = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
+    assert.equal(exportedKit.schema, 1);
+    assert.equal(exportedKit.id, 'fixture.local');
+    assert.equal(exportedKit.settings.tabSize, 4);
+
+    const restored = await win.evaluate(() => {
+      const ns = window.PeaBoxRenderer;
+      const s = ns.context.settings();
+      ns.lifecycle.restoreActiveKit();
+      return {
+        tabSize: s.tabSize,
+        formatOnSave: s.formatOnSave,
+        fontFamily: s.fontFamily,
+        active: ns.context.activeKit()
+      };
+    });
+    assert.equal(restored.tabSize, switched.before.tabSize);
+    assert.equal(restored.formatOnSave, switched.before.formatOnSave);
+    assert.equal(restored.fontFamily, switched.before.fontFamily);
+    assert.equal(restored.active, null);
 
     // Regression: a nested folder must render instead of crashing.
     await win.waitForSelector('.tree-row');
@@ -219,6 +300,22 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     await win.locator('.tree-row', { hasText: 'leaf.js' }).first().click();
     await win.waitForFunction(() => document.querySelectorAll('.tab').length === 1);
     assert.ok(await win.evaluate(() => !!window.monaco && !!document.querySelector('.monaco-editor')), 'Monaco did not initialize');
+
+    // Applied kit snippets join the built-in Insert Snippet picker.
+    const snippetKit = await win.evaluate(async () => {
+      const ns = window.PeaBoxRenderer;
+      const local = await window.api.kits.list(ns.context.S.root);
+      const kit = (local.kits || []).find((item) => item.id === 'fixture.local');
+      ns.lifecycle.switchKit(kit);
+      return ns.context.activeKit().kitId;
+    });
+    assert.equal(snippetKit, 'fixture.local');
+    await win.evaluate(() => { window.PeaBoxRenderer.editorTools.insertSnippetFlow(); });
+    await win.waitForSelector('#modal:not(.hidden)');
+    assert.match(await win.textContent('#modalBody'), /fixture · Fixture Kit/);
+    await win.locator('#modalFooter button').first().click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+    await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.restoreActiveKit(); });
 
     // Regression: real Monaco language workers must load from the portable
     // file:// build. The inert placeholder used before v0.23.1 returned no

@@ -1748,7 +1748,8 @@
       openFiles: [],
       activeFile: null,
       gitMessage: '',
-      settings: defaultSettings()
+      settings: defaultSettings(),
+      activeKits: {}
     };
   }
 
@@ -1768,6 +1769,7 @@
     out.openFiles = open.filter(function (x) { return typeof x === 'string' && x.length < 4096; }).slice(0, 60);
     if (typeof raw.activeFile === 'string') out.activeFile = raw.activeFile;
     if (typeof raw.gitMessage === 'string') out.gitMessage = raw.gitMessage.slice(0, 5000);
+    out.activeKits = sanitizeActiveKits(raw.activeKits);
 
     var rs = raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings) ? raw.settings : {};
     var s = sanitizeSettings(rs);
@@ -2545,6 +2547,41 @@
     return str(raw).trim().slice(0, max);
   }
 
+  function sanitizeKitSnippets(raw) {
+    var snippets = [];
+    var rows = Array.isArray(raw) ? raw : [];
+    for (var i = 0; i < rows.length && snippets.length < 100; i++) {
+      var row = rows[i] || {};
+      var language = str(row.language).trim().toLowerCase()
+        .replace(/[^a-z0-9+#-]+/g, '-').slice(0, 40);
+      var prefix = cleanKitText(row.prefix, 60);
+      var body = str(row.body).slice(0, 2000);
+      if (!language || !prefix || !body) continue;
+      if (snippets.some(function (item) {
+        return item.language === language && item.prefix === prefix;
+      })) continue;
+      snippets.push({ language: language, prefix: prefix, body: body });
+    }
+    return snippets;
+  }
+
+  function sanitizeKitTasks(raw) {
+    var tasks = [];
+    var rows = Array.isArray(raw) ? raw : [];
+    for (var i = 0; i < rows.length && tasks.length < 100; i++) {
+      var task = rows[i] || {};
+      var id = str(task.id).trim().replace(/[^A-Za-z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '').slice(0, 64);
+      var label = cleanKitText(task.label, 120);
+      var command = cleanKitText(task.command, 500);
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(id) || !label || !command) continue;
+      if (/[\u0000-\u001f\u007f]/.test(command)) continue;
+      if (tasks.some(function (item) { return item.id === id; })) continue;
+      tasks.push({ id: id, label: label, command: command });
+    }
+    return tasks;
+  }
+
   function kitSettingsPatch(raw) {
     var source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
     var candidate = {};
@@ -2591,34 +2628,8 @@
     var plugins = cleanList(data.plugins, 50, 64).filter(function (pluginId) {
       return /^[a-z0-9][a-z0-9._-]{1,63}$/.test(pluginId);
     });
-    var snippets = [];
-    var rawSnippets = Array.isArray(data.snippets) ? data.snippets : [];
-    for (var s = 0; s < rawSnippets.length && snippets.length < 100; s++) {
-      var row = rawSnippets[s] || {};
-      var language = str(row.language).trim().toLowerCase()
-        .replace(/[^a-z0-9+#-]+/g, '-').slice(0, 40);
-      var prefix = cleanKitText(row.prefix, 60);
-      var body = str(row.body).slice(0, 2000);
-      if (!language || !prefix || !body) continue;
-      if (snippets.some(function (item) {
-        return item.language === language && item.prefix === prefix;
-      })) continue;
-      snippets.push({ language: language, prefix: prefix, body: body });
-    }
-
-    var tasks = [];
-    var rawTasks = Array.isArray(data.tasks) ? data.tasks : [];
-    for (var t = 0; t < rawTasks.length && tasks.length < 100; t++) {
-      var task = rawTasks[t] || {};
-      var tid = str(task.id).trim().replace(/[^A-Za-z0-9._-]+/g, '-')
-        .replace(/^-+|-+$/g, '').slice(0, 64);
-      var label = cleanKitText(task.label, 120);
-      var command = cleanKitText(task.command, 500);
-      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(tid) || !label || !command) continue;
-      if (/[\u0000-\u001f\u007f]/.test(command)) continue;
-      if (tasks.some(function (item) { return item.id === tid; })) continue;
-      tasks.push({ id: tid, label: label, command: command });
-    }
+    var snippets = sanitizeKitSnippets(data.snippets);
+    var tasks = sanitizeKitTasks(data.tasks);
 
     return {
       ok: true,
@@ -2646,6 +2657,62 @@
       if (hasKitKey(clean, key)) out[key] = clean[key];
     }
     return out;
+  }
+
+  /** Stored activation record. Only sanitized settings values and inert text
+   *  contributions are kept; no task command is run while applying a kit. */
+  function sanitizeKitActivation(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    var id = cleanKitId(raw.kitId || raw.id);
+    if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(id)) return null;
+    var version = str(raw.version).trim();
+    if (version && !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) version = '';
+    var out = {
+      kitId: id,
+      version: version,
+      name: cleanKitText(raw.name, 120) || id,
+      baseline: kitSettingsPatch(raw.baseline),
+      snippets: sanitizeKitSnippets(raw.snippets),
+      tasks: sanitizeKitTasks(raw.tasks)
+    };
+    var applied = str(raw.appliedAt);
+    if (/^\d{4}-\d{2}-\d{2}T/.test(applied)) out.appliedAt = applied.slice(0, 40);
+    return out;
+  }
+
+  function sanitizeActiveKits(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    Object.keys(raw).slice(0, 20).forEach(function (rawId) {
+      var id = sanitizeSettingsProfileId(rawId);
+      if (!id || out[id]) return;
+      var activation = sanitizeKitActivation(raw[id]);
+      if (activation) out[id] = activation;
+    });
+    return out;
+  }
+
+  /** Restores the values captured before a kit was applied. Keys the kit never
+   *  changed are left untouched, so unrelated settings survive a switch. */
+  function restoreKitSettings(settings, activation) {
+    var out = sanitizeSettings(settings);
+    var baseline = kitSettingsPatch(activation && activation.baseline);
+    for (var i = 0; i < KIT_SETTING_KEYS.length; i++) {
+      var key = KIT_SETTING_KEYS[i];
+      if (hasKitKey(baseline, key)) out[key] = baseline[key];
+    }
+    return out;
+  }
+
+  /** Canonical, re-parsable JSON for native-dialog kit export. */
+  function serializeKitManifest(kit) {
+    var source = { schema: KIT_VERSION, version: '1.0.0' };
+    if (kit && typeof kit === 'object' && !Array.isArray(kit)) {
+      Object.keys(kit).forEach(function (key) { source[key] = kit[key]; });
+    }
+    var parsed = parseKitManifest(JSON.stringify(source));
+    if (!parsed.ok) return '';
+    return JSON.stringify(Object.assign({ schema: KIT_VERSION }, parsed.kit), null, 2) + '\n';
   }
 
   /* Platform-aware guidance when node-pty has no matching native binary. */
@@ -2757,7 +2824,12 @@
     parsePluginManifest: parsePluginManifest,
     parsePluginRegistry: parsePluginRegistry,
     parseKitManifest: parseKitManifest,
+    kitSettingsPatch: kitSettingsPatch,
     applyKitSettings: applyKitSettings,
+    sanitizeKitActivation: sanitizeKitActivation,
+    sanitizeActiveKits: sanitizeActiveKits,
+    restoreKitSettings: restoreKitSettings,
+    serializeKitManifest: serializeKitManifest,
     KIT_SETTING_KEYS: KIT_SETTING_KEYS,
     buildPluginWorkerSource: buildPluginWorkerSource,
     terminalGuidance: terminalGuidance,

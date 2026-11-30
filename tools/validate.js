@@ -19,7 +19,7 @@ const REQUIRED = [
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
-  'preload.js',
+  'main/kit-export.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -55,7 +55,7 @@ const SCRIPTS = [
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
-  'preload.js',
+  'main/kit-export.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -98,7 +98,8 @@ const phase2Modules = [
   read('main/mcp-client.js'), read('main/agent.js'), read('main/local-context.js'),
   read('main/cost.js'), read('main/multimodal.js')
 ];
-const mainContracts = main + '\n' + mainSettingsSync + '\n' + phase2Modules.join('\n');
+const mainContracts = main + '\n' + mainSettingsSync + '\n' +
+  read('main/kit-export.js') + '\n' + phase2Modules.join('\n');
 const pkg = JSON.parse(read('package.json'));
 
 const scriptOrder = [
@@ -129,7 +130,7 @@ const hostCallbacks = [
   'syncSplitModel', 'refreshOutline', 'editorAction', 'openLargeFileViewer',
   'openMarkdownPreview', 'generateDocsFlow', 'stashBrowserFlow', 'toggleZenMode',
   'toggleVimMode', 'deployFlow', 'sshConnectFlow', 'runTaskFlow',
-  'loadPlugins', 'openPluginRegistry', 'openKitBrowser'
+  'loadPlugins', 'openPluginRegistry', 'openKitBrowser', 'runKitTaskFlow'
 ];
 if (!hostMatch) problems.push('renderer/lifecycle.js must register window.PeaBoxRenderer.host.');
 else {
@@ -574,6 +575,9 @@ if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/first-party-kits.js')) {
   problems.push('electron-builder files must include main/first-party-kits.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/kit-export.js')) {
+  problems.push('electron-builder files must include main/kit-export.js.');
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
 }
@@ -736,7 +740,8 @@ for (const token of ['buildPluginWorkerSource(', 'new Worker(url)', 'ns.pluginRu
   if (!pluginRuntimeSource.includes(token)) problems.push('renderer/plugin-runtime.js is missing: ' + token);
 }
 const lifecycleSource = read('renderer/lifecycle.js');
-if (!lifecycleSource.includes('async function loadPlugins()') || !lifecycleSource.includes('runTaskFlow, loadPlugins')) {
+if (!lifecycleSource.includes('async function loadPlugins()') ||
+    !lifecycleSource.includes('runTaskFlow') || !lifecycleSource.includes('loadPlugins')) {
   problems.push('renderer/lifecycle.js must register manifest-declared plugin contributions.');
 }
 if (!lifecycleSource.includes('RendererPluginRuntime.activate(') ||
@@ -840,7 +845,10 @@ if (!read('renderer/commands.js').includes('command.firstParty')) {
 
 /* ---- role kit manifests and local discovery ---- */
 
-for (const token of ['parseKitManifest:', 'applyKitSettings:', 'KIT_SETTING_KEYS', 'kitSettingsPatch(']) {
+for (const token of [
+  'parseKitManifest:', 'applyKitSettings:', 'KIT_SETTING_KEYS', 'kitSettingsPatch(',
+  'sanitizeKitActivation:', 'restoreKitSettings:', 'serializeKitManifest:'
+]) {
   if (!sharedSource.includes(token)) problems.push('shared.js is missing kit contract: ' + token);
 }
 const kitHostSource = read('main/kit-host.js');
@@ -865,12 +873,25 @@ if (!main.includes("ipcMain.handle('kit:list'")) {
 if (!preloadSource.includes("invoke('kit:firstParty'") || !preloadSource.includes("invoke('kit:list'")) {
   problems.push('preload.js must expose the kits API.');
 }
-if (!read('renderer/commands.js').includes("id: 'kits.browse'")) {
-  problems.push('renderer/commands.js must list the kit browser command.');
+if (!mainContracts.includes("KIT_EXPORT_CHANNEL = 'kit:exportFile'")) {
+  problems.push('main/kit-export.js must own the kit:exportFile channel.');
+}
+if (!preloadSource.includes("invoke('kit:exportFile'")) {
+  problems.push('preload.js must expose kits.exportFile.');
+}
+const commandsSource = read('renderer/commands.js');
+if (!commandsSource.includes("id: 'kits.browse'") || !commandsSource.includes("id: 'kits.task'")) {
+  problems.push('renderer/commands.js must list the kit browser and kit task commands.');
 }
 if (!lifecycleSource.includes('async function openKitBrowser()') ||
+    !lifecycleSource.includes('function switchKit(') ||
+    !lifecycleSource.includes('function restoreActiveKit(') ||
+    !lifecycleSource.includes('async function runKitTaskFlow()') ||
     !lifecycleSource.includes('PB.applyKitSettings(')) {
-  problems.push('renderer/lifecycle.js must expose the kit browser and safe apply flow.');
+  problems.push('renderer/lifecycle.js must expose the kit browser and reversible switch flow.');
+}
+if (!read('renderer/editor-tools.js').includes('activeKit()')) {
+  problems.push('renderer/editor-tools.js must offer snippets from the active kit.');
 }
 const fixtureKit = read('tests/fixture/.peabox/kits/fixture/peabox-kit.json');
 if (!fixtureKit.includes('"schema": 1') || !fixtureKit.includes('"id": "fixture.local"')) {

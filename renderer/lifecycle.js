@@ -15,7 +15,7 @@ const { $, $$, el, icon, badgeFor, setHidden, toast } = RendererDom;
 
 const RendererContext = window.PeaBoxRenderer && window.PeaBoxRenderer.context;
 if (!RendererContext) throw new Error('PeaBox renderer context module is missing.');
-const { S, settings, currentEntry, nameOf, notify } = RendererContext;
+const { S, settings, activeKit, currentEntry, nameOf, notify } = RendererContext;
 const RendererPaths = window.PeaBoxRenderer && window.PeaBoxRenderer.paths;
 if (!RendererPaths) throw new Error('PeaBox renderer path module is missing.');
 const { relativeFrom, relativeToRoot, samePath } = RendererPaths;
@@ -137,8 +137,8 @@ window.PeaBoxRenderer.host = {
   closeEntry, saveFile, showContextMenu,
   syncSplitModel, refreshOutline, editorAction, openLargeFileViewer,
   openMarkdownPreview, generateDocsFlow, stashBrowserFlow, toggleZenMode,
-  toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow, loadPlugins,
-  openPluginRegistry, openKitBrowser
+  toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow, runKitTaskFlow,
+  loadPlugins, openPluginRegistry, openKitBrowser
 };
 
 // Monaco cancels in-flight word-highlight requests when the editor model changes.
@@ -181,6 +181,7 @@ function handleMenuCommand(payload) {
     'app.settings': () => openSettings(),
     'plugins.registry': () => openPluginRegistry(),
     'kits.browse': () => openKitBrowser(),
+    'kits.task': () => runKitTaskFlow(),
     'app.settingsProfiles': () => openSettings(),
     'app.shortcuts': () => showShortcuts(),
     'palette.commands': () => openPalette('commands'),
@@ -622,40 +623,176 @@ async function availableKits() {
   });
 }
 
-function applyKitFlow(kit) {
+function kitProfileId() {
   const s = settings();
-  const profileId = PB.isBuiltinSettingsProfile(s.activeProfileId) ? s.activeProfileId : 'default';
-  const target = (s.profiles && s.profiles[profileId]) || s;
-  Object.assign(target, PB.applyKitSettings(target, kit));
+  return PB.isBuiltinSettingsProfile(s.activeProfileId) ? s.activeProfileId : 'default';
+}
+
+function kitActivationMap() {
+  if (!S.state) S.state = PB.defaultState();
+  if (!S.state.activeKits) S.state.activeKits = {};
+  return S.state.activeKits;
+}
+
+function refreshKitSettings() {
   applyTheme();
   applyLayout();
+  applyEditorOptions();
+  applyTerminalThemes();
   persistSoon();
-  toast('Applied ' + kit.name + '. Plugins, snippets and tasks are declarations in this release.',
-    'success', 4000);
+}
+
+function switchKit(kit) {
+  if (!kit || !kit.id) return false;
+  const s = settings();
+  const profileId = kitProfileId();
+  const activations = kitActivationMap();
+  const previous = activations[profileId];
+
+  let base = PB.sanitizeSettings(s);
+  if (previous) base = PB.restoreKitSettings(s, previous);
+  const patch = PB.kitSettingsPatch(kit.settings);
+  const baseline = {};
+  Object.keys(patch).forEach((key) => { baseline[key] = base[key]; });
+
+  Object.assign(s, base);
+  Object.assign(s, PB.applyKitSettings(s, kit));
+  s.profiles[profileId] = PB.snapshotSettings(s);
+  activations[profileId] = PB.sanitizeKitActivation({
+    kitId: kit.id,
+    version: kit.version,
+    name: kit.name,
+    appliedAt: new Date().toISOString(),
+    baseline: baseline,
+    snippets: kit.snippets || [],
+    tasks: kit.tasks || []
+  });
+  refreshKitSettings();
+  toast('Switched to ' + kit.name + '. Only the values it changes were replaced.', 'success', 4000);
+  return true;
+}
+
+function restoreActiveKit() {
+  const s = settings();
+  const profileId = kitProfileId();
+  const activations = kitActivationMap();
+  const activation = activations[profileId];
+  if (!activation) return false;
+  Object.assign(s, PB.restoreKitSettings(s, activation));
+  s.profiles[profileId] = PB.snapshotSettings(s);
+  delete activations[profileId];
+  refreshKitSettings();
+  toast('Restored settings from before ' + (activation.name || activation.kitId) + '.', 'success', 3500);
+  return true;
+}
+
+async function exportKit(kit) {
+  if (!api.kits || !api.kits.exportFile) {
+    toast('Kit export is unavailable in this build.', 'error');
+    return;
+  }
+  try {
+    const target = await api.kits.exportFile(kit);
+    if (target) toast('Exported kit to ' + PB.basename(target), 'success', 3500);
+  } catch (err) {
+    toast('Could not export kit: ' + err.message, 'error', 6000);
+  }
+}
+
+async function runKitTaskFlow() {
+  const activation = activeKit();
+  const tasks = (activation && activation.tasks) || [];
+  if (!tasks.length) { toast('The active kit has no task templates.', 'info', 2500); return; }
+  if (!S.root) { toast('Open a folder first.', 'warn'); return; }
+
+  const body = el('div');
+  body.appendChild(el('p', 'modal-note', 'Task templates from ' +
+    (activation.name || activation.kitId) + '. Commands run in the integrated terminal.'));
+  const list = el('div', 'modal-list');
+  body.appendChild(list);
+  const chosen = await showModal({
+    title: 'Kit Tasks',
+    body,
+    actions: [{ label: 'Cancel', value: null }],
+    onReady: ({ finish }) => {
+      for (const task of tasks) {
+        const item = el('div', 'modal-item');
+        item.appendChild(el('div', 'mi-title', task.label));
+        item.appendChild(el('div', 'mi-sub', task.command));
+        item.tabIndex = 0;
+        item.setAttribute('role', 'option');
+        item.onclick = () => finish(task);
+        item.onkeydown = (event) => {
+          if (event.key === 'Enter') { event.preventDefault(); finish(task); }
+        };
+        list.appendChild(item);
+      }
+    }
+  });
+  if (!chosen) return;
+
+  const confirmBody = el('div');
+  confirmBody.appendChild(el('p', 'modal-note', 'Run this command in the terminal?'));
+  confirmBody.appendChild(el('pre', 'modal-note', chosen.command));
+  confirmBody.appendChild(el('p', 'modal-note', 'Kit commands are data, not automatic code; review them before running.'));
+  const confirmed = await showModal({
+    title: 'Run Kit Task',
+    body: confirmBody,
+    actions: [{ label: 'Cancel', value: null }, { label: 'Run', value: 'run', class: 'primary' }]
+  });
+  if (confirmed !== 'run') return;
+
+  if (!S.activeTerminal) {
+    try { await createTerminal(); } catch { /* ignore */ }
+  }
+  if (!S.activeTerminal || !S.activeTerminal.serverId) {
+    toast('Could not open a terminal.', 'error');
+    return;
+  }
+  try {
+    await api.terminal.input({ id: S.activeTerminal.serverId, data: chosen.command + '\r' });
+  } catch (err) { toast(err.message, 'error'); return; }
+  showPanel('terminalPane');
+  toast('Running kit task: ' + chosen.label, 'info', 2000);
 }
 
 async function openKitBrowser() {
   const kits = await availableKits();
+  const activation = activeKit();
   const body = el('div');
   if (!kits.length) {
     body.appendChild(el('p', 'modal-note', 'No kits found. Add a .peabox/kits/<id>/peabox-kit.json manifest to this workspace.'));
   } else {
     body.appendChild(el('p', 'modal-note',
-      'Applying a kit changes only allowlisted settings. Plugins, snippets and task templates are declarations in this release.'));
+      'Switching captures only the values a kit changes. Snippets and tasks become available after switching; plugin references stay declarations.'));
     for (const kit of kits) {
+      const isActive = !!(activation && activation.kitId === kit.id);
       const row = el('div', 'plugin-registry-row');
       row.appendChild(el('strong', null, kit.name + ' ' + kit.version));
       row.appendChild(el('div', 'modal-note', kit.description));
       const counts = [
-        kit.source || 'Kit',
+        isActive ? 'Active' : (kit.source || 'Kit'),
         (kit.plugins || []).length + ' plugin refs',
         (kit.snippets || []).length + ' snippets',
         (kit.tasks || []).length + ' tasks'
       ].join(' · ');
       row.appendChild(el('div', 'modal-note', counts));
-      const button = el('button', '', 'Apply');
-      button.dataset.kit = kit.id;
-      row.appendChild(button);
+      const actions = el('div', 'inline');
+      const switchButton = el('button', '', isActive ? 'Switch Again' : 'Apply');
+      switchButton.dataset.action = 'switch';
+      switchButton.dataset.kit = kit.id;
+      actions.appendChild(switchButton);
+      const exportButton = el('button', 'mini-btn', 'Export…');
+      exportButton.dataset.action = 'export';
+      exportButton.dataset.kit = kit.id;
+      actions.appendChild(exportButton);
+      if (isActive) {
+        const restoreButton = el('button', 'mini-btn', 'Restore');
+        restoreButton.dataset.action = 'restore';
+        restoreButton.dataset.kit = kit.id;
+        actions.appendChild(restoreButton);
+      }
+      row.appendChild(actions);
       body.appendChild(row);
     }
   }
@@ -665,24 +802,31 @@ async function openKitBrowser() {
     body,
     actions: [{ label: 'Close', value: null }],
     onReady: ({ finish }) => {
-      for (const button of body.querySelectorAll('button[data-kit]')) {
-        button.onclick = () => finish(button.dataset.kit);
+      for (const button of body.querySelectorAll('button[data-action]')) {
+        button.onclick = () => finish({
+          action: button.dataset.action,
+          kit: button.dataset.kit
+        });
       }
     }
   });
-  if (!selected) return;
-  const kit = kits.find((item) => item.id === selected);
+  if (!selected || !selected.action) return;
+  if (selected.action === 'restore') { restoreActiveKit(); return; }
+  const kit = kits.find((item) => item.id === selected.kit);
   if (!kit) return;
+  if (selected.action === 'export') { await exportKit(kit); return; }
 
+  const isActive = !!(activation && activation.kitId === kit.id);
   const confirmBody = el('div');
   confirmBody.appendChild(el('p', 'modal-note',
-    'Apply ' + kit.name + ' to the active settings profile? Unrelated settings are preserved.'));
+    (isActive ? 'Switch ' : 'Apply ') + kit.name +
+    ' to the active settings profile? Unrelated settings are preserved.'));
   const confirmed = await showModal({
-    title: 'Apply Kit',
+    title: isActive ? 'Switch Kit' : 'Apply Kit',
     body: confirmBody,
     actions: [{ label: 'Cancel', value: null }, { label: 'Apply', value: 'apply', class: 'primary' }]
   });
-  if (confirmed === 'apply') applyKitFlow(kit);
+  if (confirmed === 'apply') switchKit(kit);
 }
 
 async function deployFlow() {
@@ -1187,6 +1331,6 @@ function start() {
 }
 
   ns.lifecycle = {
-    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, openKitBrowser, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
+    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, openKitBrowser, switchKit, restoreActiveKit, exportKit, runKitTaskFlow, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
   };
 })(window);

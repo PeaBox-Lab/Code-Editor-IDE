@@ -46,6 +46,7 @@
   const deployFlow = () => host().deployFlow();
   const sshConnectFlow = () => host().sshConnectFlow();
   const runTaskFlow = () => host().runTaskFlow();
+  const runKitTaskFlow = () => host().runKitTaskFlow();
 /* ---------------- quick open file index ---------------- */
 
 async function ensureFileIndex() {
@@ -148,6 +149,7 @@ function commandList() {
     { id: 'deploy.run', label: 'Deploy: Run Deploy Command', run: () => deployFlow() },
     { id: 'remote.ssh', label: 'Remote: Connect to SSH host', run: () => sshConnectFlow() },
     { id: 'task.run', label: 'Task: Run npm script…', run: () => runTaskFlow() },
+    { id: 'kits.task', label: 'Kits: Run Active Kit Task…', run: () => runKitTaskFlow() },
     { id: 'run.stop', label: 'Run: Stop', key: 'Shift+F5', run: () => stopRun() },
     { id: 'debug.start', label: 'Debug: Start Debugging…', run: () => startDebugFlow() },
     { id: 'debug.stop', label: 'Debug: Stop Session', key: 'Shift+F5', run: () => stopDebugSession() },
