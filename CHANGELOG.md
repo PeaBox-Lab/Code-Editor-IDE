@@ -7,6 +7,26 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.39.0] — 2026-11-30
+
+### Added
+
+- `PB.parseKitManifest()` validates declarative role kits with allowlisted
+  settings patches, plugin references, snippets and task templates.
+- `main/kit-host.js` and `kit:list` discover `.peabox/kits/<id>/peabox-kit.json`
+  manifests only inside the authorized workspace.
+- `main/first-party-kits.js` and `kit:firstParty` declare nine built-in role kits
+  through the same manifest contract.
+- `Kits: Browse Local Kits` shows built-in and workspace kits, and applies a
+  kit through `PB.applyKitSettings()` with sanitized allowlisted values only.
+- Unit and E2E coverage checks manifest bounds, local discovery, first-party
+  ids, safe settings application and the read-only browser.
+
+### Changed
+
+- Version bumped from 0.38.0 to 0.39.0. Phase 5 is in progress. This fast-track
+  slice produced no release artifacts; validation, unit, lint and E2E gates ran.
+
 ## [0.38.0] — 2026-11-30
 
 ### Added
@@ -780,6 +800,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.39.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.39.0
 [0.38.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.38.0
 [0.37.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.37.0
 [0.36.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.36.0

@@ -18,7 +18,8 @@ const REQUIRED = [
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
-  'main/registry-key.js', 'preload.js',
+  'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
+  'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -29,6 +30,7 @@ const REQUIRED = [
   'renderer/lifecycle.js', 'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
   'locales/README.md', 'index.html', 'style.css', 'package.json',
   'tools/plugin-cli.js', 'tests/fixture/.peabox/registry.json',
+  'tests/fixture/.peabox/kits/fixture/peabox-kit.json',
   '.github/workflows/ci.yml'
 ];
 
@@ -52,7 +54,8 @@ const SCRIPTS = [
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
-  'main/registry-key.js', 'preload.js',
+  'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
+  'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -126,7 +129,7 @@ const hostCallbacks = [
   'syncSplitModel', 'refreshOutline', 'editorAction', 'openLargeFileViewer',
   'openMarkdownPreview', 'generateDocsFlow', 'stashBrowserFlow', 'toggleZenMode',
   'toggleVimMode', 'deployFlow', 'sshConnectFlow', 'runTaskFlow',
-  'loadPlugins', 'openPluginRegistry'
+  'loadPlugins', 'openPluginRegistry', 'openKitBrowser'
 ];
 if (!hostMatch) problems.push('renderer/lifecycle.js must register window.PeaBoxRenderer.host.');
 else {
@@ -565,6 +568,12 @@ if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/registry-key.js')) {
   problems.push('electron-builder files must include main/registry-key.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/kit-host.js')) {
+  problems.push('electron-builder files must include main/kit-host.js.');
+}
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/first-party-kits.js')) {
+  problems.push('electron-builder files must include main/first-party-kits.js.');
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
 }
@@ -827,6 +836,45 @@ if (!lifecycleSource.includes('api.plugins.firstParty') || !lifecycleSource.incl
 }
 if (!read('renderer/commands.js').includes('command.firstParty')) {
   problems.push('renderer/commands.js must dedupe first-party command contributions.');
+}
+
+/* ---- role kit manifests and local discovery ---- */
+
+for (const token of ['parseKitManifest:', 'applyKitSettings:', 'KIT_SETTING_KEYS', 'kitSettingsPatch(']) {
+  if (!sharedSource.includes(token)) problems.push('shared.js is missing kit contract: ' + token);
+}
+const kitHostSource = read('main/kit-host.js');
+for (const token of ['KITS_DIR', 'MANIFEST', 'PB.parseKitManifest(']) {
+  if (!kitHostSource.includes(token)) problems.push('main/kit-host.js is missing: ' + token);
+}
+const firstPartyKitSource = read('main/first-party-kits.js');
+for (const id of [
+  'peabox.web', 'peabox.python', 'peabox.go', 'peabox.rust', 'peabox.java',
+  'peabox.php', 'peabox.mobile', 'peabox.devops', 'peabox.education'
+]) {
+  if (!firstPartyKitSource.includes("kit('" + id + "'")) {
+    problems.push('main/first-party-kits.js is missing role kit: ' + id);
+  }
+}
+if (!main.includes("ipcMain.handle('kit:firstParty'")) {
+  problems.push('main.js must expose the kit:firstParty channel.');
+}
+if (!main.includes("ipcMain.handle('kit:list'")) {
+  problems.push('main.js must expose the path-confined kit:list channel.');
+}
+if (!preloadSource.includes("invoke('kit:firstParty'") || !preloadSource.includes("invoke('kit:list'")) {
+  problems.push('preload.js must expose the kits API.');
+}
+if (!read('renderer/commands.js').includes("id: 'kits.browse'")) {
+  problems.push('renderer/commands.js must list the kit browser command.');
+}
+if (!lifecycleSource.includes('async function openKitBrowser()') ||
+    !lifecycleSource.includes('PB.applyKitSettings(')) {
+  problems.push('renderer/lifecycle.js must expose the kit browser and safe apply flow.');
+}
+const fixtureKit = read('tests/fixture/.peabox/kits/fixture/peabox-kit.json');
+if (!fixtureKit.includes('"schema": 1') || !fixtureKit.includes('"id": "fixture.local"')) {
+  problems.push('Kit fixture is missing the schema or local kit id.');
 }
 
 /* ---- release channels and package-manager templates ---- */

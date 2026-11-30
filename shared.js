@@ -2520,6 +2520,134 @@
     return { ok: true, registry: { version: REGISTRY_VERSION, plugins: plugins } };
   }
 
+  /* Declarative role kits. A kit carries no executable code: it describes an
+     allowlisted settings patch, plugin references, snippets and task templates.
+     Applying a kit only changes settings values that survive sanitization. */
+  var KIT_VERSION = 1;
+  var KIT_SETTING_KEYS = [
+    'theme', 'monacoTheme', 'fontSize', 'fontFamily', 'tabSize', 'wordWrap',
+    'minimap', 'autoSave', 'autoSaveDelay', 'formatOnSave',
+    'formatOnSaveLanguages', 'profileFormatOnSave', 'profileFormatOnSaveIds',
+    'stickyScroll', 'terminalFontSize', 'terminalShell', 'excludes',
+    'sidebarWidth', 'panelHeight', 'showSidebar'
+  ];
+
+  function hasKitKey(value, key) {
+    return Object.prototype.hasOwnProperty.call(value || {}, key);
+  }
+
+  function cleanKitId(raw) {
+    return str(raw).trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '').slice(0, 64);
+  }
+
+  function cleanKitText(raw, max) {
+    return str(raw).trim().slice(0, max);
+  }
+
+  function kitSettingsPatch(raw) {
+    var source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    var candidate = {};
+    var found = false;
+    for (var i = 0; i < KIT_SETTING_KEYS.length; i++) {
+      var key = KIT_SETTING_KEYS[i];
+      if (!hasKitKey(source, key)) continue;
+      candidate[key] = source[key];
+      found = true;
+    }
+    if (!found) return {};
+    var clean = sanitizeSettings(candidate);
+    // theme and monacoTheme must stay coherent when a kit only sets the theme.
+    if (hasKitKey(candidate, 'theme') && !hasKitKey(candidate, 'monacoTheme')) {
+      candidate.monacoTheme = clean.monacoTheme;
+    }
+    var patch = {};
+    for (var j = 0; j < KIT_SETTING_KEYS.length; j++) {
+      var name = KIT_SETTING_KEYS[j];
+      if (hasKitKey(candidate, name)) patch[name] = clean[name];
+    }
+    return patch;
+  }
+
+  function parseKitManifest(text) {
+    var data;
+    try { data = JSON.parse(str(text)); }
+    catch (err) { return { ok: false, error: 'Invalid kit JSON: ' + err.message }; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { ok: false, error: 'Kit manifest must be an object.' };
+    }
+    if (data.schema !== KIT_VERSION) {
+      return { ok: false, error: 'Unsupported kit manifest schema.' };
+    }
+    var id = cleanKitId(data.id);
+    if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(id)) {
+      return { ok: false, error: 'Kit id must be 2-64 lowercase characters.' };
+    }
+    var version = str(data.version).trim();
+    if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+      return { ok: false, error: 'Kit version must be semver.' };
+    }
+
+    var plugins = cleanList(data.plugins, 50, 64).filter(function (pluginId) {
+      return /^[a-z0-9][a-z0-9._-]{1,63}$/.test(pluginId);
+    });
+    var snippets = [];
+    var rawSnippets = Array.isArray(data.snippets) ? data.snippets : [];
+    for (var s = 0; s < rawSnippets.length && snippets.length < 100; s++) {
+      var row = rawSnippets[s] || {};
+      var language = str(row.language).trim().toLowerCase()
+        .replace(/[^a-z0-9+#-]+/g, '-').slice(0, 40);
+      var prefix = cleanKitText(row.prefix, 60);
+      var body = str(row.body).slice(0, 2000);
+      if (!language || !prefix || !body) continue;
+      if (snippets.some(function (item) {
+        return item.language === language && item.prefix === prefix;
+      })) continue;
+      snippets.push({ language: language, prefix: prefix, body: body });
+    }
+
+    var tasks = [];
+    var rawTasks = Array.isArray(data.tasks) ? data.tasks : [];
+    for (var t = 0; t < rawTasks.length && tasks.length < 100; t++) {
+      var task = rawTasks[t] || {};
+      var tid = str(task.id).trim().replace(/[^A-Za-z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '').slice(0, 64);
+      var label = cleanKitText(task.label, 120);
+      var command = cleanKitText(task.command, 500);
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(tid) || !label || !command) continue;
+      if (/[\u0000-\u001f\u007f]/.test(command)) continue;
+      if (tasks.some(function (item) { return item.id === tid; })) continue;
+      tasks.push({ id: tid, label: label, command: command });
+    }
+
+    return {
+      ok: true,
+      kit: {
+        id: id,
+        version: version,
+        name: cleanKitText(data.name, 120) || id,
+        description: cleanKitText(data.description, 500),
+        author: cleanKitText(data.author, 120) || 'PeaBox',
+        settings: kitSettingsPatch(data.settings),
+        plugins: plugins,
+        snippets: snippets,
+        tasks: tasks
+      }
+    };
+  }
+
+  function applyKitSettings(settings, kit) {
+    var out = sanitizeSettings(settings);
+    var patch = kit && kit.settings && typeof kit.settings === 'object' &&
+      !Array.isArray(kit.settings) ? kit.settings : {};
+    var clean = kitSettingsPatch(patch);
+    for (var i = 0; i < KIT_SETTING_KEYS.length; i++) {
+      var key = KIT_SETTING_KEYS[i];
+      if (hasKitKey(clean, key)) out[key] = clean[key];
+    }
+    return out;
+  }
+
   /* Platform-aware guidance when node-pty has no matching native binary. */
   function terminalGuidance(platform, detail) {
     var p = str(platform || (typeof process !== 'undefined' && process.platform) || '');
@@ -2628,6 +2756,9 @@
     PLUGIN_PERMISSIONS: PLUGIN_PERMISSIONS,
     parsePluginManifest: parsePluginManifest,
     parsePluginRegistry: parsePluginRegistry,
+    parseKitManifest: parseKitManifest,
+    applyKitSettings: applyKitSettings,
+    KIT_SETTING_KEYS: KIT_SETTING_KEYS,
     buildPluginWorkerSource: buildPluginWorkerSource,
     terminalGuidance: terminalGuidance,
     portableDataDir: portableDataDir,

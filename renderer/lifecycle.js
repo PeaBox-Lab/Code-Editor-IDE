@@ -138,7 +138,7 @@ window.PeaBoxRenderer.host = {
   syncSplitModel, refreshOutline, editorAction, openLargeFileViewer,
   openMarkdownPreview, generateDocsFlow, stashBrowserFlow, toggleZenMode,
   toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow, loadPlugins,
-  openPluginRegistry
+  openPluginRegistry, openKitBrowser
 };
 
 // Monaco cancels in-flight word-highlight requests when the editor model changes.
@@ -180,6 +180,7 @@ function handleMenuCommand(payload) {
     'file.insertSnippet': () => insertSnippetFlow(),
     'app.settings': () => openSettings(),
     'plugins.registry': () => openPluginRegistry(),
+    'kits.browse': () => openKitBrowser(),
     'app.settingsProfiles': () => openSettings(),
     'app.shortcuts': () => showShortcuts(),
     'palette.commands': () => openPalette('commands'),
@@ -589,6 +590,99 @@ async function openPluginRegistry() {
   } catch (err) {
     toast('Could not load plugin registry: ' + err.message, 'error', 6000);
   }
+}
+
+async function availableKits() {
+  const all = [];
+  if (api.kits && api.kits.firstParty) {
+    try {
+      const result = await api.kits.firstParty();
+      S.firstPartyKits = (result && result.kits) || [];
+      for (const kit of S.firstPartyKits) {
+        all.push(Object.assign({}, kit, { source: 'Built-in' }));
+      }
+    } catch { /* first-party kits are optional */ }
+  }
+  if (api.kits && api.kits.list && S.root) {
+    try {
+      const result = await api.kits.list(S.root);
+      S.kits = (result && result.kits) || [];
+      for (const kit of S.kits) {
+        if (!kit.error) all.push(Object.assign({}, kit, { source: 'Workspace' }));
+      }
+    } catch { /* workspace kits must never block the browser */ }
+  } else {
+    S.kits = [];
+  }
+  const seen = new Set();
+  return all.filter((kit) => {
+    if (!kit || !kit.id || seen.has(kit.id)) return false;
+    seen.add(kit.id);
+    return true;
+  });
+}
+
+function applyKitFlow(kit) {
+  const s = settings();
+  const profileId = PB.isBuiltinSettingsProfile(s.activeProfileId) ? s.activeProfileId : 'default';
+  const target = (s.profiles && s.profiles[profileId]) || s;
+  Object.assign(target, PB.applyKitSettings(target, kit));
+  applyTheme();
+  applyLayout();
+  persistSoon();
+  toast('Applied ' + kit.name + '. Plugins, snippets and tasks are declarations in this release.',
+    'success', 4000);
+}
+
+async function openKitBrowser() {
+  const kits = await availableKits();
+  const body = el('div');
+  if (!kits.length) {
+    body.appendChild(el('p', 'modal-note', 'No kits found. Add a .peabox/kits/<id>/peabox-kit.json manifest to this workspace.'));
+  } else {
+    body.appendChild(el('p', 'modal-note',
+      'Applying a kit changes only allowlisted settings. Plugins, snippets and task templates are declarations in this release.'));
+    for (const kit of kits) {
+      const row = el('div', 'plugin-registry-row');
+      row.appendChild(el('strong', null, kit.name + ' ' + kit.version));
+      row.appendChild(el('div', 'modal-note', kit.description));
+      const counts = [
+        kit.source || 'Kit',
+        (kit.plugins || []).length + ' plugin refs',
+        (kit.snippets || []).length + ' snippets',
+        (kit.tasks || []).length + ' tasks'
+      ].join(' · ');
+      row.appendChild(el('div', 'modal-note', counts));
+      const button = el('button', '', 'Apply');
+      button.dataset.kit = kit.id;
+      row.appendChild(button);
+      body.appendChild(row);
+    }
+  }
+
+  const selected = await showModal({
+    title: 'Kits',
+    body,
+    actions: [{ label: 'Close', value: null }],
+    onReady: ({ finish }) => {
+      for (const button of body.querySelectorAll('button[data-kit]')) {
+        button.onclick = () => finish(button.dataset.kit);
+      }
+    }
+  });
+  if (!selected) return;
+  const kit = kits.find((item) => item.id === selected);
+  if (!kit) return;
+
+  const confirmBody = el('div');
+  confirmBody.appendChild(el('p', 'modal-note',
+    'Apply ' + kit.name + ' to the active settings profile? Unrelated settings are preserved.'));
+  const confirmed = await showModal({
+    title: 'Apply Kit',
+    body: confirmBody,
+    actions: [{ label: 'Cancel', value: null }, { label: 'Apply', value: 'apply', class: 'primary' }]
+  });
+  if (confirmed === 'apply') applyKitFlow(kit);
 }
 
 async function deployFlow() {
@@ -1093,6 +1187,6 @@ function start() {
 }
 
   ns.lifecycle = {
-    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
+    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, openKitBrowser, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
   };
 })(window);

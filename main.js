@@ -20,6 +20,8 @@ const pluginHost = require('./main/plugin-host');
 const pluginRegistry = require('./main/plugin-registry');
 const registryKey = require('./main/registry-key');
 const firstPartyPlugins = require('./main/first-party-plugins');
+const kitHost = require('./main/kit-host');
+const firstPartyKits = require('./main/first-party-kits');
 
 const PKG = (() => { try { return require('./package.json'); } catch { return {}; } })();
 
@@ -670,6 +672,15 @@ ipcMain.handle('workspace:load', async (_, dir) => {
 });
 
 ipcMain.handle('plugin:firstParty', async () => firstPartyPlugins.list());
+
+ipcMain.handle('kit:firstParty', async () => firstPartyKits.list());
+
+ipcMain.handle('kit:list', async (_, payload) => {
+  const root = payload && payload.root;
+  if (!root) return { kits: [] };
+  try { return kitHost.list(assertWorkspaceDir(root)); }
+  catch { return { kits: [] }; }
+});
 
 ipcMain.handle('plugin:list', async (_, payload) => {
   const root = payload && payload.root;

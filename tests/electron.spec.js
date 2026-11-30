@@ -143,6 +143,23 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
       assert.ok(firstParty.commandIds.includes(id), 'missing palette command: ' + id);
     }
     assert.equal(new Set(firstParty.commandIds).size, firstParty.commandIds.length);
+    assert.ok(firstParty.commandIds.includes('kits.browse'));
+
+    // Role kits are declarative: nine built-ins plus a workspace-local fixture.
+    const kits = await win.evaluate(async () => {
+      const S = window.PeaBoxRenderer.context.S;
+      const builtIn = await window.api.kits.firstParty();
+      const local = await window.api.kits.list(S.root);
+      return {
+        builtIn: (builtIn.kits || []).map((kit) => kit.id),
+        local: (local.kits || []).map((kit) => kit.id)
+      };
+    });
+    assert.deepEqual(kits.builtIn, [
+      'peabox.web', 'peabox.python', 'peabox.go', 'peabox.rust', 'peabox.java',
+      'peabox.php', 'peabox.mobile', 'peabox.devops', 'peabox.education'
+    ]);
+    assert.ok(kits.local.includes('fixture.local'));
 
     const sandbox = await win.evaluate(async () => {
       const ns = window.PeaBoxRenderer;
@@ -175,6 +192,13 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     await win.waitForSelector('#modal:not(.hidden)');
     assert.match(await win.textContent('#modalBody'), /Demo Plugin/);
     assert.match(await win.textContent('#modalBody'), /unsigned/);
+    await win.locator('#modalFooter button').first().click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+
+    await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.openKitBrowser(); });
+    await win.waitForSelector('#modal:not(.hidden)');
+    assert.match(await win.textContent('#modalBody'), /Fixture Kit/);
+    assert.match(await win.textContent('#modalBody'), /Web \/ JS/);
     await win.locator('#modalFooter button').first().click();
     await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
 

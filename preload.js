@@ -30,6 +30,11 @@ contextBridge.exposeInMainWorld('api', {
     registry: (root) => invoke('plugin:registry', { root })
   },
 
+  kits: {
+    firstParty: () => invoke('kit:firstParty'),
+    list: (root) => invoke('kit:list', { root })
+  },
+
   workspace: {
     choose: () => invoke('workspace:choose'),
     load: (dir) => invoke('workspace:load', dir),

@@ -1275,6 +1275,99 @@ test('first-party plugins declare stable commands through the manifest contract'
   }
 });
 
+test('kit manifests bound settings, plugin references, snippets and tasks', () => {
+  const parsed = PB.parseKitManifest(JSON.stringify({
+    schema: 1,
+    id: 'fixture.kit',
+    version: '1.0.0',
+    name: 'Fixture Kit',
+    description: 'Local test kit',
+    settings: {
+      tabSize: 99,
+      theme: 'nope',
+      keybindings: { 'file.new': 'Ctrl+Q' },
+      ai: { enabled: true, keys: { secret: 'ignored' } }
+    },
+    plugins: ['demo.hello', '../bad'],
+    snippets: [{ language: 'Markdown', prefix: 'fixture', body: '- [ ] ${1:task}$0' }],
+    tasks: [
+      { id: 'fixture.check', label: 'Check', command: 'npm test' },
+      { id: 'fixture.bad', label: 'Bad', command: 'npm test\nrm -rf /' }
+    ]
+  }));
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.kit.settings.tabSize, 8);
+  assert.equal(parsed.kit.settings.theme, 'dark');
+  assert.equal(parsed.kit.settings.keybindings, undefined);
+  assert.equal(parsed.kit.settings.ai, undefined);
+  assert.deepEqual(parsed.kit.plugins, ['demo.hello']);
+  assert.deepEqual(parsed.kit.snippets, [
+    { language: 'markdown', prefix: 'fixture', body: '- [ ] ${1:task}$0' }
+  ]);
+  assert.deepEqual(parsed.kit.tasks, [
+    { id: 'fixture.check', label: 'Check', command: 'npm test' }
+  ]);
+
+  assert.match(PB.parseKitManifest(JSON.stringify({ schema: 2, id: 'fixture.kit', version: '1.0.0' })).error, /schema/);
+  assert.match(PB.parseKitManifest(JSON.stringify({ schema: 1, id: '../bad', version: '1.0.0' })).error, /Kit id/);
+  assert.match(PB.parseKitManifest(JSON.stringify({ schema: 1, id: 'fixture.kit', version: 'x' })).error, /semver/);
+});
+
+test('applying a kit changes only allowlisted sanitized settings', () => {
+  const base = PB.defaultSettings();
+  base.fontFamily = 'Custom Font';
+  const applied = PB.applyKitSettings(base, {
+    settings: {
+      tabSize: 6, wordWrap: true, theme: 'light', unknown: 'ignored',
+      ai: { enabled: true, keys: { secret: 'ignored' } }
+    }
+  });
+  assert.equal(applied.tabSize, 6);
+  assert.equal(applied.wordWrap, true);
+  assert.equal(applied.theme, 'light');
+  assert.equal(applied.monacoTheme, 'peabox-light');
+  assert.equal(applied.fontFamily, 'Custom Font');
+  assert.equal(applied.unknown, undefined);
+  assert.equal(applied.ai.enabled, false);
+  assert.deepEqual(applied.ai.keys, {});
+  assert.equal(base.tabSize, 2);
+  assert.equal(base.theme, 'dark');
+});
+
+test('local kit host discovers workspace manifests without executing them', () => {
+  const KH = require('../main/kit-host');
+  const root = path.resolve(__dirname, 'fixture');
+  const result = KH.list(root);
+  const local = result.kits.find((kit) => kit.id === 'fixture.local');
+  assert.ok(local);
+  assert.equal(local.firstParty, false);
+  assert.equal(local.settings.tabSize, 4);
+  assert.equal(local.settings.theme, 'dark');
+  assert.deepEqual(local.plugins, ['demo.hello']);
+  assert.deepEqual(local.snippets.map((snippet) => snippet.prefix), ['fixture']);
+  assert.deepEqual(local.tasks.map((task) => task.id), ['fixture.check']);
+  assert.deepEqual(KH.list(null), { kits: [] });
+});
+
+test('first-party kits use the same contract with stable role ids', () => {
+  const FK = require('../main/first-party-kits');
+  const result = FK.list();
+  assert.deepEqual(result.kits.map((kit) => kit.id), [
+    'peabox.web', 'peabox.python', 'peabox.go', 'peabox.rust', 'peabox.java',
+    'peabox.php', 'peabox.mobile', 'peabox.devops', 'peabox.education'
+  ]);
+  const allowed = new Set(PB.KIT_SETTING_KEYS);
+  for (const kit of result.kits) {
+    assert.equal(kit.firstParty, true);
+    assert.equal(kit.author, 'PeaBox');
+    assert.match(kit.version, /^\d+\.\d+\.\d+$/);
+    for (const key of Object.keys(kit.settings)) assert.ok(allowed.has(key), 'unexpected kit setting: ' + key);
+    assert.ok(kit.snippets.length >= 1);
+    assert.ok(kit.tasks.length >= 1);
+    for (const task of kit.tasks) assert.doesNotMatch(task.command, /[\u0000-\u001f\u007f]/);
+  }
+});
+
 test('plugin CLI scaffolds and validates a worker plugin', () => {
   const cli = path.resolve(__dirname, '..', 'tools', 'plugin-cli.js');
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-cli-'));

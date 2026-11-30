@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.38.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.39.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -26,7 +26,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 | 2 | 0.27–0.30 | Private Agentic IDE | Months 3–6 | Reviewable multi-file agent with MCP + checkpoints, fully local-capable |
 | 3 | 0.31–0.34 | Cross-Platform | Months 4–7 (parallel) | Windows/macOS/Linux portable builds, signed Windows release |
 | 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + sandboxed workers + signed static registry verification + first-party manifests |
-| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | 8–10 role kits install with one click |
+| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests + safe one-click settings apply; full install/switch tracked in later slices |
 | 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Remote workspaces, collaboration, enterprise controls |
 
 ---
@@ -247,9 +247,20 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 
 ---
 
-## Phase 5 — Kits for Every Developer (v0.39–0.45)
+## Phase 5 — Kits for Every Developer (v0.39–0.45) · IN PROGRESS
 
 **Goal:** tailored tooling for every kind of developer without bloating the core.
+
+### v0.39 — Kit manifest foundation · SHIPPED
+
+- `PB.parseKitManifest()` validates a versioned declarative kit schema with
+  allowlisted settings patches, plugin references, snippets and task templates.
+- `main/kit-host.js` reads `.peabox/kits/<id>/peabox-kit.json` only from the
+  authorized workspace; nine first-party role kits use the same contract.
+- `kit:firstParty` / `kit:list` and `Kits: Browse Local Kits` show built-in and
+  workspace kits in a read-only browser with an explicit apply action.
+- `PB.applyKitSettings()` applies only sanitized allowlisted values to the active
+  profile; plugin, snippet and task declarations are not executed in this slice.
 
 One-click kits bundle config + plugins + snippets + tasks:
 

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "fixture.local",
+  "version": "1.0.0",
+  "name": "Fixture Kit",
+  "description": "Workspace-local kit used by the offline smoke test.",
+  "author": "PeaBox Tests",
+  "settings": { "tabSize": 4, "wordWrap": true, "theme": "nope" },
+  "plugins": ["demo.hello"],
+  "snippets": [
+    { "language": "markdown", "prefix": "fixture", "body": "- [ ] ${1:task}$0" }
+  ],
+  "tasks": [
+    { "id": "fixture.check", "label": "Fixture: Check", "command": "npm test" }
+  ]
+}

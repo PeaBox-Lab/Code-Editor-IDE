@@ -62,6 +62,8 @@
     plugins: [],
     firstPartyPlugins: [],
     pluginCommands: [],
+    kits: [],
+    firstPartyKits: [],
     breakpoints: new Map(),
     debug: null,
     compare: null,

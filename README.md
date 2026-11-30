@@ -1,4 +1,4 @@
-# PeaBox IDE v0.38.0
+# PeaBox IDE v0.39.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -84,6 +84,10 @@ cannot install software.
   First-party extras use the same manifest contract but keep stable command IDs
   and run through built-in commands. `peabox-plugin init/validate` scaffolds and
   checks plugins entirely offline.
+- **Role kits** — nine first-party kits and workspace-local
+  `.peabox/kits/<id>/peabox-kit.json` manifests declare settings patches, plugin
+  references, snippets and task templates. `Kits: Browse Local Kits` applies only
+  allowlisted, sanitized settings; kit commands are declarations, not executed code.
 - **Security** — sandboxed renderer, context isolation, strict CSP, path
   confinement to workspace roots, atomic writes, shell-free process execution,
   encrypted keys and a static validator that enforces these rules in CI.

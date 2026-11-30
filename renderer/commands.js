@@ -200,7 +200,8 @@ function commandList() {
     { id: 'phase2.audit', label: 'Agent Tools: Show MCP Audit', run: () => win.PeaBoxRenderer.phase2.openAudit() },
     { id: 'phase2.index', label: 'Agent Tools: Index Local Context', run: () => win.PeaBoxRenderer.phase2.indexFlow() },
     { id: 'phase2.context', label: 'Agent Tools: Find Skills', run: () => win.PeaBoxRenderer.phase2.refreshContext() },
-    { id: 'plugins.registry', label: 'Plugins: Browse Local Registry', run: () => host().openPluginRegistry() }
+    { id: 'plugins.registry', label: 'Plugins: Browse Local Registry', run: () => host().openPluginRegistry() },
+    { id: 'kits.browse', label: 'Kits: Browse Local Kits', run: () => host().openKitBrowser() }
   ];
   const commands = new Map();
   for (const command of base) commands.set(command.id, command);
