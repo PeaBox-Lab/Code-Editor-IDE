@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const PB = require('../shared');
 const settingsSyncModule = require('../main/settings-sync');
+const teamPolicyModule = require('../main/team-policy');
 const mcpModule = require('../main/mcp-client');
 const agentModule = require('../main/agent');
 const contextModule = require('../main/local-context');
@@ -1021,6 +1022,92 @@ test('settings sync IPC module keeps the six-channel contract and repo authoriza
   await assert.rejects(
     handlers.get('settings:gitStatus')({}, { repo: 'C:\\sync-repo', file: 'settings.json' }),
     /no longer authorized/
+  );
+});
+
+test('team policy parses, sanitizes and gates kits without network state', () => {
+  assert.equal(PB.teamPolicyFile(), '.peabox/team-policy.json');
+  assert.equal(PB.MAX_TEAM_POLICY_BYTES, 64 * 1024);
+  assert.deepEqual(PB.defaultTeamPolicy(), {
+    schema: 1, name: '', kitAllowlist: [], kitDenylist: []
+  });
+
+  const parsed = PB.parseTeamPolicy(JSON.stringify({
+    schema: 1,
+    name: 'Lab Policy',
+    kitAllowlist: ['PEABOX.WEB', 'bad name', 'peabox.web'],
+    kitDenylist: ['peabox.python', 'peabox.python']
+  }));
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.policy.name, 'Lab Policy');
+  assert.deepEqual(parsed.policy.kitAllowlist, ['peabox.web']);
+  assert.deepEqual(parsed.policy.kitDenylist, ['peabox.python']);
+  assert.ok(parsed.violations.some((item) => /Invalid kitAllowlist/.test(item)));
+  assert.ok(parsed.violations.some((item) => /Duplicate kitDenylist/.test(item)));
+
+  assert.equal(PB.teamPolicyAllowsKit(parsed.policy, 'peabox.web'), true);
+  assert.equal(PB.teamPolicyAllowsKit(parsed.policy, 'PEABOX.PYTHON'), false);
+  assert.equal(PB.teamPolicyAllowsKit(parsed.policy, 'peabox.go'), false);
+  assert.equal(PB.teamPolicyAllowsKit(null, 'peabox.go'), true);
+  assert.equal(PB.teamPolicyAllowsKit(parsed.policy, '../../etc/passwd'), false);
+
+  assert.equal(PB.parseTeamPolicy('{"schema":2}').ok, false);
+  assert.equal(PB.parseTeamPolicy('{').ok, false);
+  assert.equal(PB.parseTeamPolicy('x'.repeat(64 * 1024 + 1)).ok, false);
+  assert.equal(PB.sanitizeTeamPolicy({ schema: 2 }), null);
+  const serialized = PB.serializeTeamPolicy(parsed.policy);
+  assert.equal(PB.parseTeamPolicy(serialized).ok, true);
+  assert.match(serialized, /"schema": 1/);
+});
+
+test('team policy IPC module confines reads to the authorized workspace', async () => {
+  const root = path.join('C:' + path.sep, 'workspace');
+  const target = path.join(root, '.peabox', 'team-policy.json');
+  const valid = JSON.stringify({
+    schema: 1, name: 'Local Lab', kitAllowlist: [], kitDenylist: ['peabox.rust']
+  });
+  const files = new Map([[target, valid]]);
+  const handlers = new Map();
+  const registered = teamPolicyModule.registerTeamPolicyIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    fs: {
+      existsSync: (file) => files.has(String(file)),
+      statSync: (file) => ({ isFile: () => true, size: Buffer.byteLength(files.get(String(file)) || '', 'utf8') }),
+      readFileSync: (file) => files.get(String(file))
+    },
+    path,
+    PB,
+    assertWorkspaceDir: (dir) => {
+      if (dir !== root) throw new Error('Working folder is outside the open workspace.');
+      return dir;
+    },
+    isInside: (parent, child) => String(child).startsWith(String(parent))
+  });
+
+  assert.deepEqual([...handlers.keys()], [...teamPolicyModule.POLICY_CHANNELS]);
+  assert.deepEqual(registered.channels, [...teamPolicyModule.POLICY_CHANNELS]);
+
+  files.delete(target);
+  const missing = await handlers.get('policy:load')({}, { root });
+  assert.equal(missing.configured, false);
+  assert.equal(missing.policy, null);
+  files.set(target, valid);
+
+  const loaded = await handlers.get('policy:load')({}, { root });
+  assert.equal(loaded.configured, true);
+  assert.equal(loaded.policy.name, 'Local Lab');
+  assert.deepEqual(loaded.policy.kitDenylist, ['peabox.rust']);
+  assert.equal(loaded.violations.length, 0);
+
+  files.set(target, '{bad json');
+  const invalid = await handlers.get('policy:load')({}, { root });
+  assert.equal(invalid.configured, true);
+  assert.equal(invalid.policy, null);
+  assert.match(invalid.error, /valid JSON/);
+
+  assert.throws(
+    () => handlers.get('policy:load')({}, { root: path.join(root, '..', 'other') }),
+    /outside the open workspace/
   );
 });
 

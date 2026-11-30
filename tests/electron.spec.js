@@ -479,6 +479,42 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     await win.locator('#modalFooter button').first().click();
     await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
 
+    // A workspace-local team policy stays read-only and blocks disallowed kits
+    // before any settings baseline is captured. No account or network is used.
+    const policyProbe = await win.evaluate(async () => {
+      const ns = window.PeaBoxRenderer;
+      const loaded = ns.context.S.teamPolicy;
+      const builtIn = await window.api.kits.firstParty();
+      const blocked = (builtIn.kits || []).find((kit) => kit.id === 'peabox.rust');
+      const before = ns.context.settings().fontFamily;
+      const switched = ns.lifecycle.switchKit(blocked);
+      return {
+        configured: loaded && loaded.configured,
+        name: loaded && loaded.policy && loaded.policy.name,
+        file: loaded && loaded.file,
+        allow: loaded && loaded.policy && loaded.policy.kitAllowlist.length,
+        deny: loaded && loaded.policy && loaded.policy.kitDenylist.length,
+        switched,
+        unchanged: ns.context.settings().fontFamily === before,
+        active: ns.context.activeKit()
+      };
+    });
+    assert.equal(policyProbe.configured, true);
+    assert.equal(policyProbe.name, 'PeaBox E2E Policy');
+    assert.equal(policyProbe.file, '.peabox/team-policy.json');
+    assert.equal(policyProbe.allow, 4);
+    assert.equal(policyProbe.deny, 1);
+    assert.equal(policyProbe.switched, false);
+    assert.equal(policyProbe.unchanged, true);
+
+    await win.click('#settingsBtn');
+    await win.waitForSelector('#modal:not(.hidden)');
+    assert.match(await win.textContent('#modalBody'), /Team Policy/);
+    assert.match(await win.textContent('#modalBody'), /PeaBox E2E Policy/);
+    assert.match(await win.textContent('#modalBody'), /allow 4 · deny 1/);
+    await win.locator('#modalFooter button').first().click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+
     // Regression: a nested folder must render instead of crashing.
     await win.waitForSelector('.tree-row');
     await win.locator('.tree-row', { hasText: 'src' }).first().click();
@@ -1347,6 +1383,8 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     await win.click('#phase2ClearAudit');
     await win.click('#phase2AuditBtn');
     await win.waitForSelector('#auditPane:not(.hidden)');
+    assert.match(await win.textContent('#auditList'), /agent-e2e/);
+    assert.match(await win.textContent('#auditList'), /agent/);
 
     // A main-process agent event refreshes the workbench without renderer errors.
     await app.evaluate(({ BrowserWindow }) => {
@@ -1360,7 +1398,7 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(phase2Probe.capUsd, 1.25);
 
     assert.deepEqual(pageErrors, [], 'renderer threw uncaught errors');
-    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task, kit switch/task/export/install/update/curated catalog/onboarding, MCP permission/audit, reviewable agent checkpoints, local context/skills, multimodal and cost controls');
+    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task, kit switch/task/export/install/update/curated catalog/onboarding, offline team policy, unified MCP/agent audit, reviewable agent checkpoints, local context/skills, multimodal and cost controls');
   } finally {
     await app.close();
     try { fs.rmSync(createdPath, { force: true }); } catch { /* ignore */ }

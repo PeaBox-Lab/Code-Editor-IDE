@@ -648,6 +648,11 @@ function refreshKitSettings() {
 
 function switchKit(kit) {
   if (!kit || !kit.id) return false;
+  const policy = S.teamPolicy && S.teamPolicy.policy;
+  if (policy && !PB.teamPolicyAllowsKit(policy, kit.id)) {
+    toast('Team policy blocks the ' + (kit.name || kit.id) + ' kit in this workspace.', 'error', 5000);
+    return false;
+  }
   const s = settings();
   const profileId = kitProfileId();
   const activations = kitActivationMap();
@@ -705,6 +710,11 @@ async function exportKit(kit) {
 
 async function installKitFlow(expectedId, expectedSha256) {
   if (!S.root) { toast('Open a folder first.', 'warn'); return false; }
+  const policy = S.teamPolicy && S.teamPolicy.policy;
+  if (expectedId && policy && !PB.teamPolicyAllowsKit(policy, expectedId)) {
+    toast('Team policy does not allow this kit in the workspace.', 'error', 5000);
+    return false;
+  }
   if (!api.kits || !api.kits.installFile) {
     toast('Kit install is unavailable in this build.', 'error');
     return false;
@@ -832,6 +842,12 @@ async function openKitOnboarding(options) {
   const suggestion = PB.suggestKitForRole(roleId);
   if (!suggestion) {
     recordKitOnboarding('dismissed', '');
+    return false;
+  }
+  const onboardingPolicy = S.teamPolicy && S.teamPolicy.policy;
+  if (onboardingPolicy && !PB.teamPolicyAllowsKit(onboardingPolicy, suggestion.kitId)) {
+    toast('Team policy does not allow the suggested kit in this workspace.', 'warn', 4000);
+    recordKitOnboarding('dismissed', suggestion.kitId);
     return false;
   }
 

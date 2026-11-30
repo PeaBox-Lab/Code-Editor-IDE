@@ -107,6 +107,12 @@ async function openSettings() {
   gitSync.appendChild(gitDetail);
   body.appendChild(gitSync);
 
+  const teamPolicy = el('section', 'settings-section');
+  teamPolicy.appendChild(el('h4', null, 'Team Policy'));
+  const policyStatus = el('div', 'settings-status');
+  teamPolicy.appendChild(policyStatus);
+  body.appendChild(teamPolicy);
+
   function profileOptions() {
     return Object.keys(s.profiles || {}).sort((a, b) => {
       const aBuiltin = PB.isBuiltinSettingsProfile(a) ? 0 : 1;
@@ -149,6 +155,25 @@ async function openSettings() {
           + (s.sync.lastSyncAt ? ' · last sync ' + new Date(s.sync.lastSyncAt).toLocaleString() : '');
       })
       .catch(() => { /* status is advisory; actions report their own errors */ });
+  }
+
+  function refreshTeamPolicy() {
+    const result = S.teamPolicy || { configured: false, policy: null, violations: [], file: PB.teamPolicyFile() };
+    if (!result.configured) {
+      policyStatus.textContent = 'No team policy in this workspace (' + PB.teamPolicyFile() + ').';
+      return;
+    }
+    if (!result.policy) {
+      policyStatus.textContent = 'Team policy is not active · '
+        + ((result.violations && result.violations[0]) || result.error || 'invalid file');
+      return;
+    }
+    policyStatus.textContent = (result.policy.name || 'Workspace policy') + ' · ' + result.file
+      + ' · allow ' + result.policy.kitAllowlist.length
+      + ' · deny ' + result.policy.kitDenylist.length
+      + (result.violations && result.violations.length
+        ? ' · ' + result.violations[0]
+        : ' · enforced locally; no account or network');
   }
 
   function saveCurrentProfile() {
@@ -279,6 +304,7 @@ async function openSettings() {
   };
   refreshProfileControls();
   refreshGitSync();
+  refreshTeamPolicy();
 
   const appearance = el('section', 'settings-section');
   appearance.appendChild(el('h4', null, 'Appearance'));

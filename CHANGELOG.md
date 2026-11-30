@@ -7,6 +7,25 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.46.0] — 2026-11-30
+
+### Added
+
+- Workspace-local `.peabox/team-policy.json` declares optional kit allow/deny
+  lists. It is read through one confined IPC channel, bounded to 64 KB and shown
+  in Settings. Disallowed kits are refused before settings are captured or a
+  native install dialog is opened; restoring an active kit remains available.
+- The audit panel now combines MCP decision records with agent checkpoints in
+  one local list. No account, relay or telemetry is required.
+- `docs/team-policy.md` documents the offline format, enforcement rules and
+  open-core boundary.
+
+### Changed
+
+- Version bumped from 0.45.0 to 0.46.0. Phase 6 begins with this local-first
+  team baseline; this fast-track slice produced no release artifacts, and test,
+  lint and E2E gates ran.
+
 ## [0.45.0] — 2026-11-30
 
 ### Added
@@ -874,6 +893,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.46.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.46.0
 [0.45.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.45.0
 [0.42.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.42.0
 [0.41.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.41.0

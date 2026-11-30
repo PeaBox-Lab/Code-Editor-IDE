@@ -157,23 +157,52 @@
     const target = $('auditList');
     if (!target) return;
     try {
-      const result = await api.mcp.audit();
+      const [mcpResult, agentResult] = await Promise.allSettled([
+        api.mcp.audit(), api.agent.list()
+      ]);
       target.replaceChildren();
-      const entries = result.entries || [];
-      if (!entries.length) {
-        target.textContent = 'No MCP calls, prompts or external destinations recorded yet.';
+      const rows = [];
+
+      if (mcpResult.status === 'fulfilled') {
+        for (const entry of mcpResult.value.entries || []) {
+          rows.push({
+            at: entry.at,
+            kind: entry.kind || 'mcp',
+            detail: [entry.server, entry.tool, entry.decision, entry.destination, entry.args]
+              .filter(Boolean).join(' · ')
+          });
+        }
+      } else {
+        rows.push({ kind: 'error', detail: 'MCP audit is unavailable in this build.' });
+      }
+
+      if (agentResult.status === 'fulfilled') {
+        for (const checkpoint of agentResult.value.checkpoints || []) {
+          const paths = (checkpoint.files || []).map((file) => file.path).filter(Boolean).slice(0, 4);
+          rows.push({
+            at: checkpoint.createdAt,
+            kind: 'agent',
+            detail: [checkpoint.id, checkpoint.goal, paths.join(', ')].filter(Boolean).join(' · ')
+          });
+        }
+      } else {
+        rows.push({ kind: 'error', detail: 'Agent checkpoint audit is unavailable in this build.' });
+      }
+
+      if (!rows.length) {
+        target.textContent = 'No MCP calls, prompts, external destinations or agent checkpoints recorded yet.';
         return;
       }
-      for (const entry of entries) {
-        const row = el('div', 'audit-row');
-        row.append(
-          el('span', 'audit-time', String(entry.at || '').slice(0, 19).replace('T', ' ')),
-          el('span', 'audit-kind', entry.kind || ''),
-          el('span', 'audit-detail', [entry.server, entry.tool, entry.decision, entry.destination, entry.args].filter(Boolean).join(' · '))
+      for (const row of rows) {
+        const node = el('div', 'audit-row');
+        node.append(
+          el('span', 'audit-time', String(row.at || '').slice(0, 19).replace('T', ' ')),
+          el('span', 'audit-kind', row.kind || ''),
+          el('span', 'audit-detail', row.detail || '')
         );
-        target.appendChild(row);
+        target.appendChild(node);
       }
-    } catch (err) { showError('MCP audit', err); }
+    } catch (err) { showError('Unified audit', err); }
   }
 
   async function refresh() {

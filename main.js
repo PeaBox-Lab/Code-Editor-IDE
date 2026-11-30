@@ -624,6 +624,12 @@ require('./main/settings-sync').registerSettingsSyncIpc({
   userDir, normKey, real, isDir, isFile, isInside, addAllowed, git, readState
 });
 
+/* Team policy is read-only workspace data. The renderer cannot supply a write
+   destination or read outside the authorized root; enforcement stays local. */
+require('./main/team-policy').registerTeamPolicyIpc({
+  ipcMain, fs, path, PB, assertWorkspaceDir, isInside
+});
+
 /* Phase 2 services stay behind fixed renderer channels. Their dialog and path
    authorization uses the same guards as ordinary workspace operations. */
 require('./main/mcp-client').registerMcpIpc({

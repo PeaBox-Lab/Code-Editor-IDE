@@ -1,4 +1,4 @@
-# PeaBox IDE v0.45.0
+# PeaBox IDE v0.46.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -97,6 +97,12 @@ cannot install software.
   snippets join Insert Snippet; task templates run only after an explicit review
   step, and plugin references remain declarations. Per-kit SEO pages live in
   `docs/kits/`, with a classroom guide in `docs/education/pilot-guide.md`.
+- **Offline team baseline** — a workspace-local `.peabox/team-policy.json` can
+  allow or deny role kits without an account or network. It is read-only to the
+  app, reported in Settings, and enforced before a kit is applied or installed;
+  restoring a kit is never blocked. The audit panel combines local MCP decisions
+  with reviewable agent checkpoints. See `docs/team-policy.md` for the format and
+  open-core boundary.
 - **Security** — sandboxed renderer, context isolation, strict CSP, path
   confinement to workspace roots, atomic writes, shell-free process execution,
   encrypted keys and a static validator that enforces these rules in CI.
@@ -170,6 +176,7 @@ npm start
 - `docs/zero-setup.md` — honest comparison and reproducible demo links
 - `docs/kits/index.md` — portable IDE landing pages for all nine role kits
 - `docs/education/pilot-guide.md` — offline classroom pilot and USB image guide
+- `docs/team-policy.md` — offline team policy format and unified local audit
 - `AUDIT.md`, `AUDIT_REPORT.md`, `FINAL_AUDIT.md` — historical quality reviews
 - `RELEASE_NOTES_v0.16.0.md`, `RELEASE_NOTES_v0.17.0.md` — older release notes
 
@@ -203,6 +210,7 @@ npm run audit        :: npm audit --omit=dev
 | `main/settings-sync.js` | Settings export/import and Git sync IPC, with dialog-based repository authorization |
 | `main/kit-catalog.js` | Maintainer-reviewed offline catalog with canonical SHA-256 pins |
 | `main/kit-landing.js` | Per-kit SEO snippets generated from reviewed manifests |
+| `main/team-policy.js` | Read-only workspace policy IPC with path confinement |
 | `preload.js` | Context-isolated bridge exposing the namespaced `window.api` |
 | `renderer/dom.js` | Classic-script DOM helpers in the `window.PeaBoxRenderer` namespace |
 | `renderer/context.js` | Shared session state and core accessors for renderer modules |

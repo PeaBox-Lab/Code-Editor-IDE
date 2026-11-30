@@ -244,6 +244,7 @@ async function loadWorkspace(tree, options) {
   bridge().refreshBranches();
   api.workspace.watchStart(S.root).catch(() => {});
   await bridge().loadPlugins().catch(() => {});
+  S.teamPolicy = await api.policy.load(S.root).catch(() => null);
   bridge().persistSoon();
   if (!options.silent) toast('Opened ' + PB.basename(S.root), 'success', 1800);
 }

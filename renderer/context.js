@@ -29,6 +29,7 @@
     searchToken: 0,
     git: null,
     gitFiles: {},
+    teamPolicy: null,
     gitBusy: false,
     gitTimer: null,
     focusCheckBusy: false,

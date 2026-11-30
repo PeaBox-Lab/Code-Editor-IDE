@@ -2765,6 +2765,95 @@
     return JSON.stringify(Object.assign({ schema: KIT_VERSION }, parsed.kit), null, 2) + '\n';
   }
 
+  /* Workspace-local team policy. It is declarative data in the opened project,
+     never a remote control surface. An absent or unreadable policy leaves the
+     existing local-first behavior unchanged. */
+  var TEAM_POLICY_FILE = '.peabox/team-policy.json';
+  var MAX_TEAM_POLICY_BYTES = 64 * 1024;
+
+  function teamPolicyFile() {
+    return TEAM_POLICY_FILE;
+  }
+
+  function defaultTeamPolicy() {
+    return { schema: 1, name: '', kitAllowlist: [], kitDenylist: [] };
+  }
+
+  function sanitizeTeamPolicyDetailed(raw) {
+    var policy = defaultTeamPolicy();
+    var violations = [];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.schema !== 1) {
+      return { ok: false, policy: null, violations: ['Team policy must be a schema 1 JSON object.'] };
+    }
+    if (typeof raw.name === 'string') policy.name = str(raw.name).trim().slice(0, 80);
+
+    ['kitAllowlist', 'kitDenylist'].forEach(function (key) {
+      var rows = Array.isArray(raw[key]) ? raw[key] : [];
+      var seen = Object.create(null);
+      for (var i = 0; i < rows.length && policy[key].length < 100; i++) {
+        var original = str(rows[i]).trim();
+        var id = cleanKitId(original);
+        if (!id || id !== original.toLowerCase()) {
+          violations.push('Invalid ' + key + ' entry at index ' + i + '.');
+          continue;
+        }
+        if (seen[id]) {
+          violations.push('Duplicate ' + key + ' entry: ' + id + '.');
+          continue;
+        }
+        seen[id] = true;
+        policy[key].push(id);
+      }
+    });
+    if (policy.kitAllowlist.length && policy.kitDenylist.some(function (id) {
+      return policy.kitAllowlist.indexOf(id) >= 0;
+    })) {
+      violations.push('A kit appears in both the allowlist and denylist; denylist wins.');
+    }
+    return { ok: true, policy: policy, violations: violations.slice(0, 20) };
+  }
+
+  function sanitizeTeamPolicy(raw) {
+    return sanitizeTeamPolicyDetailed(raw).policy;
+  }
+
+  function parseTeamPolicy(text) {
+    if (typeof text !== 'string' || utf8ByteLength(text) > MAX_TEAM_POLICY_BYTES) {
+      return { ok: false, policy: null, violations: [], error: 'Team policy is too large.' };
+    }
+    var raw;
+    try { raw = JSON.parse(text); }
+    catch { return { ok: false, policy: null, violations: [], error: 'Team policy is not valid JSON.' }; }
+    var checked = sanitizeTeamPolicyDetailed(raw);
+    return {
+      ok: checked.ok,
+      policy: checked.policy,
+      violations: checked.violations,
+      error: checked.ok ? '' : checked.violations[0] || 'Invalid team policy.'
+    };
+  }
+
+  function serializeTeamPolicy(policy) {
+    var clean = sanitizeTeamPolicy(policy);
+    if (!clean) return '';
+    return JSON.stringify({
+      schema: 1,
+      name: clean.name,
+      kitAllowlist: clean.kitAllowlist.slice().sort(),
+      kitDenylist: clean.kitDenylist.slice().sort()
+    }, null, 2) + '\n';
+  }
+
+  function teamPolicyAllowsKit(policy, kitId) {
+    if (!policy || typeof policy !== 'object') return true;
+    var id = cleanKitId(kitId);
+    if (!id) return false;
+    var deny = Array.isArray(policy.kitDenylist) ? policy.kitDenylist : [];
+    if (deny.indexOf(id) >= 0) return false;
+    var allow = Array.isArray(policy.kitAllowlist) ? policy.kitAllowlist : [];
+    return !allow.length || allow.indexOf(id) >= 0;
+  }
+
   /* Platform-aware guidance when node-pty has no matching native binary. */
   function terminalGuidance(platform, detail) {
     var p = str(platform || (typeof process !== 'undefined' && process.platform) || '');
@@ -2884,6 +2973,14 @@
     restoreKitSettings: restoreKitSettings,
     serializeKitManifest: serializeKitManifest,
     KIT_SETTING_KEYS: KIT_SETTING_KEYS,
+    TEAM_POLICY_FILE: TEAM_POLICY_FILE,
+    MAX_TEAM_POLICY_BYTES: MAX_TEAM_POLICY_BYTES,
+    teamPolicyFile: teamPolicyFile,
+    defaultTeamPolicy: defaultTeamPolicy,
+    sanitizeTeamPolicy: sanitizeTeamPolicy,
+    parseTeamPolicy: parseTeamPolicy,
+    serializeTeamPolicy: serializeTeamPolicy,
+    teamPolicyAllowsKit: teamPolicyAllowsKit,
     buildPluginWorkerSource: buildPluginWorkerSource,
     terminalGuidance: terminalGuidance,
     portableDataDir: portableDataDir,

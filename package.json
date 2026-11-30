@@ -1,6 +1,6 @@
 {
   "name": "peabox-ide",
-  "version": "0.45.0",
+  "version": "0.46.0",
   "private": true,
   "description": "A fast, local-first desktop code editor with a lazy explorer, async search, Git integration, runtimes, terminals and crash recovery.",
   "main": "main.js",
@@ -64,6 +64,7 @@
     "files": [
       "main.js",
       "main/settings-sync.js",
+      "main/team-policy.js",
       "main/mcp-client.js",
       "main/agent.js",
       "main/local-context.js",

@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const teamPolicyModule = require('../main/team-policy');
 
 const root = path.resolve(__dirname, '..');
 const problems = [];
@@ -14,7 +15,8 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const exists = (p) => fs.existsSync(path.join(root, p));
 
 const REQUIRED = [
-  'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
+  'main.js', 'main/settings-sync.js', 'main/team-policy.js',
+  'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
@@ -32,8 +34,9 @@ const REQUIRED = [
   'locales/README.md', 'index.html', 'style.css', 'package.json',
   'tools/plugin-cli.js', 'tools/kit-cli.js',
   'docs/kit-catalog-pins.json', 'docs/kit-reference-projects.json',
-  'docs/kits/index.md', 'docs/education/pilot-guide.md',
+  'docs/kits/index.md', 'docs/education/pilot-guide.md', 'docs/team-policy.md',
   'tests/fixture/.peabox/registry.json',
+  'tests/fixture/.peabox/team-policy.json',
   'tests/fixture/.peabox/kits/fixture/peabox-kit.json',
   '.github/workflows/ci.yml'
 ];
@@ -54,7 +57,8 @@ for (const doc of [
 }
 
 const SCRIPTS = [
-  'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
+  'main.js', 'main/settings-sync.js', 'main/team-policy.js',
+  'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
@@ -99,11 +103,12 @@ const renderer = RENDERER_MODULES.map(read).join('\n');
 const preload = read('preload.js');
 const main = read('main.js');
 const mainSettingsSync = read('main/settings-sync.js');
+const teamPolicySource = read('main/team-policy.js');
 const phase2Modules = [
   read('main/mcp-client.js'), read('main/agent.js'), read('main/local-context.js'),
   read('main/cost.js'), read('main/multimodal.js')
 ];
-const mainContracts = main + '\n' + mainSettingsSync + '\n' +
+const mainContracts = main + '\n' + mainSettingsSync + '\n' + teamPolicySource + '\n' +
   read('main/kit-export.js') + '\n' + read('main/kit-install.js') + '\n' +
   read('main/kit-catalog.js') + '\n' + phase2Modules.join('\n');
 const pkg = JSON.parse(read('package.json'));
@@ -493,6 +498,32 @@ if (!/registerSettingsSyncIpc\(/.test(main)) {
 }
 if (!/module\.exports[\s\S]*registerSettingsSyncIpc/.test(mainSettingsSync)) {
   problems.push('main/settings-sync.js must export registerSettingsSyncIpc.');
+}
+
+for (const channel of teamPolicyModule.POLICY_CHANNELS) {
+  if (!mainHandles.has(channel)) problems.push('Missing team policy IPC channel: ' + channel);
+}
+if (!apiMethods.get('policy') || !apiMethods.get('policy').has('load')) {
+  problems.push('Missing preload policy method: api.policy.load');
+}
+if (!/registerTeamPolicyIpc\(/.test(main)) {
+  problems.push('main.js must register the team-policy IPC module.');
+}
+if (!/module\.exports[\s\S]*POLICY_CHANNELS[\s\S]*registerTeamPolicyIpc/.test(teamPolicySource)) {
+  problems.push('main/team-policy.js must export POLICY_CHANNELS and registerTeamPolicyIpc.');
+}
+for (const token of [
+  'TEAM_POLICY_FILE', 'MAX_TEAM_POLICY_BYTES', 'parseTeamPolicy', 'teamPolicyAllowsKit'
+]) {
+  if (!read('shared.js').includes(token)) problems.push('shared.js is missing team policy token: ' + token);
+}
+for (const token of ['Team Policy', 'refreshTeamPolicy', 'PB.teamPolicyFile()']) {
+  if (!read('renderer/settings.js').includes(token)) {
+    problems.push('renderer/settings.js is missing team policy display token: ' + token);
+  }
+}
+if (!read('renderer/phase2.js').includes('api.agent.list()')) {
+  problems.push('renderer/phase2.js must include agent checkpoints in the unified audit.');
 }
 
 const phase2ChannelGroups = {

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "name": "PeaBox E2E Policy",
+  "kitAllowlist": [
+    "fixture.local",
+    "peabox.web",
+    "peabox.python",
+    "peabox.go"
+  ],
+  "kitDenylist": [
+    "peabox.rust"
+  ]
+}

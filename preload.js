@@ -62,6 +62,10 @@ contextBridge.exposeInMainWorld('api', {
     gitPull: (payload) => invoke('settings:gitPull', payload)
   },
 
+  policy: {
+    load: (root) => invoke('policy:load', { root })
+  },
+
   file: {
     read: (path) => invoke('file:read', path),
     readBinary: (path) => invoke('file:readBinary', path),

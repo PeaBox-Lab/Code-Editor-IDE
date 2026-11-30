@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.45.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.46.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -27,7 +27,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 | 3 | 0.31–0.34 | Cross-Platform | Months 4–7 (parallel) | Windows/macOS/Linux portable builds, signed Windows release |
 | 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + sandboxed workers + signed static registry verification + first-party manifests |
 | 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests, reversible switching, snippet/task use, local install/update/export, curated offline catalog, onboarding, quality gate and per-kit landing pages — CLOSED |
-| 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Remote workspaces, collaboration, enterprise controls |
+| 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Offline team policy and unified audit shipped in v0.46; remote workspaces, collaboration and enterprise controls remain |
 
 ---
 
@@ -348,9 +348,21 @@ One-click kits bundle config + plugins + snippets + tasks:
 
 ---
 
-## Phase 6 — Teams & Platform (v0.46–1.0)
+## Phase 6 — Teams & Platform (v0.46–1.0) · IN PROGRESS
 
 **Goal:** scale from individual to team without abandoning local-first.
+
+### v0.46 — Offline team policy and unified audit · SHIPPED
+
+- A workspace-local `.peabox/team-policy.json` file declares optional kit
+  allow/deny lists. It is read-only to PeaBox, confined to the authorized
+  workspace, bounded to 64 KB and reported in Settings; invalid files never
+  brick the workspace.
+- Applying or installing a disallowed kit is refused before settings are
+  captured. Restoring an active kit remains available, and task commands still
+  require their existing explicit confirmation.
+- The audit panel merges MCP decision records with agent checkpoints into one
+  local list. No account, cloud relay or telemetry is introduced.
 
 - First-class remote **workspaces**: SSH, WSL, devcontainers, local Docker exec with the same UI as local.
 - Collaboration: LAN/VPN peer pairing first, self-hosted relay second; no consumer cloud required.
@@ -430,5 +442,6 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.35     plugin SDK foundation (shipped)
 0.36–38  sandboxed worker plugins, registry, CLI and first-party migrations
 0.39–45  kits for every developer — shipped in v0.45.0
-0.46–1.0 teams, remote workspaces, collaboration, enterprise
+0.46     offline team policy + unified MCP/agent audit (shipped)
+0.47–1.0 remote workspaces, collaboration, enterprise controls
 ```
