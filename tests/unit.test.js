@@ -1485,6 +1485,100 @@ test('kit export IPC validates the manifest and writes only a native-dialog path
   );
 });
 
+test('kit install IPC confines native-dialog manifests to the workspace', async () => {
+  const KI = require('../main/kit-install');
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-kit-workspace-'));
+  const sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-kit-source-'));
+  const source = path.join(sourceDir, 'manifest.json');
+  const manifest = {
+    schema: 1,
+    id: 'fixture.installed',
+    version: '1.0.0',
+    name: 'Installed Fixture',
+    settings: { tabSize: 8, theme: 'light', ai: { enabled: true, keys: { secret: 'ignored' } } },
+    snippets: [{ language: 'markdown', prefix: 'installed', body: '- [ ] ${1:task}$0' }],
+    tasks: [{ id: 'installed.check', label: 'Check', command: 'npm test' }]
+  };
+  fs.writeFileSync(source, JSON.stringify(manifest));
+
+  try {
+    let dialogReply = { canceled: false, filePaths: [source] };
+    let writeOptions = null;
+    const allowed = [];
+    const handlers = new Map();
+    const registered = KI.registerKitInstallIpc({
+      ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+      dialog: { showOpenDialog: async () => dialogReply },
+      app: { getPath: () => sourceDir },
+      fs,
+      path,
+      PB,
+      writeFileAtomic: {
+        sync: (file, text, options) => {
+          writeOptions = options;
+          fs.writeFileSync(file, text, { encoding: 'utf8' });
+        }
+      },
+      getWindow: () => null,
+      assertWorkspaceDir: (dir) => {
+        if (dir !== workspace) throw new Error('Outside workspace.');
+        return path.resolve(dir);
+      },
+      isInside: (root, target) => {
+        const r = path.resolve(root).toLowerCase();
+        const t = path.resolve(target).toLowerCase();
+        return t === r || t.startsWith(r + path.sep);
+      },
+      addAllowed: (file) => allowed.push(file),
+      kitsDir: '.peabox/kits',
+      manifestName: 'peabox-kit.json'
+    });
+    assert.deepEqual(registered.channels, [KI.KIT_INSTALL_CHANNEL]);
+    assert.deepEqual([...handlers.keys()], ['kit:installFile']);
+    const handler = handlers.get(KI.KIT_INSTALL_CHANNEL);
+
+    const outside = await handler({}, { root: sourceDir });
+    assert.equal(outside.ok, false);
+    assert.match(outside.error, /Outside workspace/);
+
+    const target = path.join(workspace, '.peabox/kits', 'fixture.installed', 'peabox-kit.json');
+    const installed = await handler({}, { root: workspace });
+    assert.equal(installed.ok, true);
+    assert.equal(installed.updated, false);
+    assert.equal(installed.kit.id, 'fixture.installed');
+    assert.equal(installed.path, target);
+    assert.ok(allowed.includes(target));
+    assert.equal(writeOptions.fsync, true);
+    const firstWrite = fs.readFileSync(target, 'utf8');
+    assert.equal(PB.parseKitManifest(firstWrite).ok, true);
+    assert.equal(JSON.parse(firstWrite).settings.tabSize, 8);
+    assert.equal(JSON.parse(firstWrite).settings.ai, undefined);
+
+    fs.writeFileSync(source, JSON.stringify(Object.assign({}, manifest, { version: '1.1.0' })));
+    const updated = await handler({}, { root: workspace, expectedId: 'fixture.installed' });
+    assert.equal(updated.ok, true);
+    assert.equal(updated.updated, true);
+    assert.equal(JSON.parse(fs.readFileSync(target, 'utf8')).version, '1.1.0');
+
+    const mismatch = await handler({}, { root: workspace, expectedId: 'other.kit' });
+    assert.equal(mismatch.ok, false);
+    assert.match(mismatch.error, /different kit/);
+    assert.equal(JSON.parse(fs.readFileSync(target, 'utf8')).version, '1.1.0');
+
+    fs.writeFileSync(source, JSON.stringify({ schema: 1, id: 'fixture.installed' }));
+    const invalid = await handler({}, { root: workspace });
+    assert.equal(invalid.ok, false);
+    assert.match(invalid.error, /semver/);
+    assert.equal(JSON.parse(fs.readFileSync(target, 'utf8')).version, '1.1.0');
+
+    dialogReply = { canceled: true };
+    assert.deepEqual(await handler({}, { root: workspace }), { ok: false, canceled: true });
+  } finally {
+    try { fs.rmSync(workspace, { recursive: true, force: true }); } catch { /* ignore */ }
+    try { fs.rmSync(sourceDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+});
+
 test('plugin CLI scaffolds and validates a worker plugin', () => {
   const cli = path.resolve(__dirname, '..', 'tools', 'plugin-cli.js');
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-cli-'));

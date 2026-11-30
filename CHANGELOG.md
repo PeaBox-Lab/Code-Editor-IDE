@@ -7,6 +7,23 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.41.0] — 2026-11-30
+
+### Added
+
+- `kit:installFile` installs or updates a declarative kit from a JSON manifest
+  chosen in a native open dialog. Main revalidates the manifest, bounds its size,
+  and writes canonical JSON only inside an authorized workspace root.
+- Updates are id-checked, so a manifest for a different kit cannot overwrite an
+  installed kit. Real-path checks reject symlinked kit folders.
+- `Kits: Install Or Update From File…` and kit-browser install/update buttons
+  expose the flow without letting the renderer choose a destination path.
+
+### Changed
+
+- Version bumped from 0.40.0 to 0.41.0. This fast-track slice produced no
+  release artifacts; validation, unit, lint and E2E gates ran.
+
 ## [0.40.0] — 2026-11-30
 
 ### Added
@@ -819,6 +836,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.41.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.41.0
 [0.40.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.40.0
 [0.39.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.39.0
 [0.38.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.38.0

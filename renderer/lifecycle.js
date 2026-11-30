@@ -138,7 +138,7 @@ window.PeaBoxRenderer.host = {
   syncSplitModel, refreshOutline, editorAction, openLargeFileViewer,
   openMarkdownPreview, generateDocsFlow, stashBrowserFlow, toggleZenMode,
   toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow, runKitTaskFlow,
-  loadPlugins, openPluginRegistry, openKitBrowser
+  installKitFlow, loadPlugins, openPluginRegistry, openKitBrowser
 };
 
 // Monaco cancels in-flight word-highlight requests when the editor model changes.
@@ -182,6 +182,7 @@ function handleMenuCommand(payload) {
     'plugins.registry': () => openPluginRegistry(),
     'kits.browse': () => openKitBrowser(),
     'kits.task': () => runKitTaskFlow(),
+    'kits.install': () => installKitFlow(),
     'app.settingsProfiles': () => openSettings(),
     'app.shortcuts': () => showShortcuts(),
     'palette.commands': () => openPalette('commands'),
@@ -699,6 +700,32 @@ async function exportKit(kit) {
   }
 }
 
+async function installKitFlow(expectedId) {
+  if (!S.root) { toast('Open a folder first.', 'warn'); return false; }
+  if (!api.kits || !api.kits.installFile) {
+    toast('Kit install is unavailable in this build.', 'error');
+    return false;
+  }
+  try {
+    const result = await api.kits.installFile({
+      root: S.root,
+      expectedId: expectedId || ''
+    });
+    if (!result || result.canceled) return false;
+    if (!result.ok) {
+      toast(result.error || 'Could not install the kit.', 'error', 6000);
+      return false;
+    }
+    toast((result.updated ? 'Updated ' : 'Installed ') +
+      ((result.kit && result.kit.name) || 'kit') + '.', 'success', 3500);
+    await openKitBrowser();
+    return true;
+  } catch (err) {
+    toast('Could not install kit: ' + err.message, 'error', 6000);
+    return false;
+  }
+}
+
 async function runKitTaskFlow() {
   const activation = activeKit();
   const tasks = (activation && activation.tasks) || [];
@@ -765,6 +792,11 @@ async function openKitBrowser() {
   } else {
     body.appendChild(el('p', 'modal-note',
       'Switching captures only the values a kit changes. Snippets and tasks become available after switching; plugin references stay declarations.'));
+    const toolbar = el('div', 'inline');
+    const installButton = el('button', '', 'Install from File…');
+    installButton.dataset.action = 'install';
+    toolbar.appendChild(installButton);
+    body.appendChild(toolbar);
     for (const kit of kits) {
       const isActive = !!(activation && activation.kitId === kit.id);
       const row = el('div', 'plugin-registry-row');
@@ -786,6 +818,12 @@ async function openKitBrowser() {
       exportButton.dataset.action = 'export';
       exportButton.dataset.kit = kit.id;
       actions.appendChild(exportButton);
+      if (kit.source === 'Workspace') {
+        const updateButton = el('button', 'mini-btn', 'Update…');
+        updateButton.dataset.action = 'update';
+        updateButton.dataset.kit = kit.id;
+        actions.appendChild(updateButton);
+      }
       if (isActive) {
         const restoreButton = el('button', 'mini-btn', 'Restore');
         restoreButton.dataset.action = 'restore';
@@ -812,6 +850,8 @@ async function openKitBrowser() {
   });
   if (!selected || !selected.action) return;
   if (selected.action === 'restore') { restoreActiveKit(); return; }
+  if (selected.action === 'install') { await installKitFlow(); return; }
+  if (selected.action === 'update') { await installKitFlow(selected.kit); return; }
   const kit = kits.find((item) => item.id === selected.kit);
   if (!kit) return;
   if (selected.action === 'export') { await exportKit(kit); return; }
@@ -1331,6 +1371,6 @@ function start() {
 }
 
   ns.lifecycle = {
-    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, openKitBrowser, switchKit, restoreActiveKit, exportKit, runKitTaskFlow, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
+    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, openKitBrowser, switchKit, restoreActiveKit, exportKit, installKitFlow, runKitTaskFlow, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
   };
 })(window);

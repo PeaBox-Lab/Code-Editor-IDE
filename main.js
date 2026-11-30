@@ -23,6 +23,7 @@ const firstPartyPlugins = require('./main/first-party-plugins');
 const kitHost = require('./main/kit-host');
 const firstPartyKits = require('./main/first-party-kits');
 const kitExport = require('./main/kit-export');
+const kitInstall = require('./main/kit-install');
 
 const PKG = (() => { try { return require('./package.json'); } catch { return {}; } })();
 
@@ -685,6 +686,12 @@ ipcMain.handle('kit:list', async (_, payload) => {
 
 kitExport.registerKitExportIpc({
   ipcMain, dialog, app, path, PB, writeFileAtomic, getWindow: () => win
+});
+
+kitInstall.registerKitInstallIpc({
+  ipcMain, dialog, app, fs, path, PB, writeFileAtomic,
+  getWindow: () => win, assertWorkspaceDir, isInside, addAllowed,
+  kitsDir: kitHost.KITS_DIR, manifestName: kitHost.MANIFEST
 });
 
 ipcMain.handle('plugin:list', async (_, payload) => {

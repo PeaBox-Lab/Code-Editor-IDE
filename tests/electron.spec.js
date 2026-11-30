@@ -15,6 +15,8 @@ const projectRoot = path.resolve(__dirname, '..');
 const fixture = path.resolve(__dirname, 'fixture');
 const pkg = require('../package.json');
 const createdPath = path.join(fixture, 'src', 'created-by-test.js');
+const installSource = path.join(os.tmpdir(), 'peabox-kit-install-e2e.json');
+const installedKitDir = path.join(fixture, '.peabox', 'kits', 'e2e.installed');
 const multiRoot = path.resolve(__dirname, 'multi-root-fixture');
 const multiRootFile = path.join(multiRoot, 'multi-root-only.js');
 const gitFixture = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-git-fixture-'));
@@ -282,6 +284,76 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(restored.formatOnSave, switched.before.formatOnSave);
     assert.equal(restored.fontFamily, switched.before.fontFamily);
     assert.equal(restored.active, null);
+
+    // Local kit install/update uses a native file picker, but main writes only
+    // canonical JSON inside the authorized workspace.
+    const installManifest = {
+      schema: 1,
+      id: 'e2e.installed',
+      version: '1.0.0',
+      name: 'E2E Installed Kit',
+      description: 'Installed through a native dialog.',
+      settings: { tabSize: 8, theme: 'dark' },
+      plugins: [],
+      snippets: [{ language: 'markdown', prefix: 'e2e', body: 'ok' }],
+      tasks: [{ id: 'e2e.check', label: 'E2E Check', command: 'npm test' }]
+    };
+    fs.writeFileSync(installSource, JSON.stringify(installManifest));
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+    }, installSource);
+    const installed = await win.evaluate(async () => {
+      const ns = window.PeaBoxRenderer;
+      const result = await window.api.kits.installFile({ root: ns.context.S.root });
+      const local = await window.api.kits.list(ns.context.S.root);
+      return {
+        result,
+        found: (local.kits || []).some((kit) => kit.id === 'e2e.installed')
+      };
+    });
+    assert.equal(installed.result.ok, true);
+    assert.equal(installed.result.updated, false);
+    assert.equal(installed.found, true);
+    assert.equal(installed.result.path, path.join(installedKitDir, 'peabox-kit.json'));
+    const installedKit = JSON.parse(fs.readFileSync(installed.result.path, 'utf8'));
+    assert.equal(installedKit.schema, 1);
+    assert.equal(installedKit.version, '1.0.0');
+    assert.equal(installedKit.settings.tabSize, 8);
+
+    fs.writeFileSync(installSource, JSON.stringify(Object.assign({}, installManifest, { version: '1.1.0' })));
+    const updated = await win.evaluate(async () => {
+      return window.api.kits.installFile({
+        root: window.PeaBoxRenderer.context.S.root,
+        expectedId: 'e2e.installed'
+      });
+    });
+    assert.equal(updated.ok, true);
+    assert.equal(updated.updated, true);
+    assert.equal(JSON.parse(fs.readFileSync(updated.path, 'utf8')).version, '1.1.0');
+
+    const mismatched = await win.evaluate(async () => {
+      return window.api.kits.installFile({
+        root: window.PeaBoxRenderer.context.S.root,
+        expectedId: 'fixture.local'
+      });
+    });
+    assert.equal(mismatched.ok, false);
+    assert.match(mismatched.error, /different kit/);
+    assert.equal(JSON.parse(fs.readFileSync(updated.path, 'utf8')).version, '1.1.0');
+
+    const rejectedRoot = await win.evaluate(
+      (outside) => window.api.kits.installFile({ root: outside }),
+      os.tmpdir()
+    );
+    assert.equal(rejectedRoot.ok, false);
+    assert.match(rejectedRoot.error, /workspace/i);
+
+    await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.openKitBrowser(); });
+    await win.waitForSelector('#modal:not(.hidden)');
+    assert.match(await win.textContent('#modalBody'), /Install from File…/);
+    assert.match(await win.textContent('#modalBody'), /Update…/);
+    await win.locator('#modalFooter button').first().click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
 
     // Regression: a nested folder must render instead of crashing.
     await win.waitForSelector('.tree-row');
@@ -1164,10 +1236,12 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(phase2Probe.capUsd, 1.25);
 
     assert.deepEqual(pageErrors, [], 'renderer threw uncaught errors');
-    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task, MCP permission/audit, reviewable agent checkpoints, local context/skills, multimodal and cost controls');
+    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task, kit switch/task/export/install/update, MCP permission/audit, reviewable agent checkpoints, local context/skills, multimodal and cost controls');
   } finally {
     await app.close();
     try { fs.rmSync(createdPath, { force: true }); } catch { /* ignore */ }
+    try { fs.rmSync(installSource, { force: true }); } catch { /* ignore */ }
+    try { fs.rmSync(installedKitDir, { recursive: true, force: true }); } catch { /* ignore */ }
     try { fs.rmSync(multiRoot, { recursive: true, force: true }); } catch { /* ignore */ }
     try { fs.rmSync(gitFixture, { recursive: true, force: true }); } catch { /* ignore */ }
   }

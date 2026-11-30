@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.40.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.41.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -26,7 +26,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 | 2 | 0.27–0.30 | Private Agentic IDE | Months 3–6 | Reviewable multi-file agent with MCP + checkpoints, fully local-capable |
 | 3 | 0.31–0.34 | Cross-Platform | Months 4–7 (parallel) | Windows/macOS/Linux portable builds, signed Windows release |
 | 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + sandboxed workers + signed static registry verification + first-party manifests |
-| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests, reversible switching, snippet/task use and local export; marketplace/onboarding tracked later |
+| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests, reversible switching, snippet/task use, local install/update/export; marketplace/onboarding tracked later |
 | 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Remote workspaces, collaboration, enterprise controls |
 
 ---
@@ -275,6 +275,17 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 - The kit browser shows the active kit, offers switch/restore/export, and keeps
   plugin references as declarations.
 
+### v0.41 — Local kit install and update · SHIPPED
+
+- `kit:installFile` reads a JSON manifest chosen in a native open dialog,
+  revalidates it with `PB.parseKitManifest()`, and writes canonical JSON only to
+  `.peabox/kits/<id>/peabox-kit.json` inside an authorized workspace root.
+- Updates require an expected kit id, so choosing a manifest for another kit
+  cannot overwrite an installed kit. Source size is bounded and symlinked kit
+  folders are rejected by a real-path confinement check.
+- `Kits: Install Or Update From File…` and the kit browser toolbar expose the
+  native-dialog flow; no renderer-supplied destination path is ever trusted.
+
 One-click kits bundle config + plugins + snippets + tasks:
 
 | Kit | Contents |
@@ -289,7 +300,7 @@ One-click kits bundle config + plugins + snippets + tasks:
 | DevOps / SRE | Shell/YAML/TOML, Terraform LSP, SSH profiles, log viewer |
 | Student / Teacher | Portfolio mode, Zen, classroom portable image, auto-save everywhere |
 
-- Kit manager UI: install/switch/update/export as a repo file.
+- Kit manager UI: install/switch/update/export as a repo file — shipped in v0.39–0.41.
 - Kit marketplace curated by maintainers with security review.
 - Role-based onboarding: first-run asks "what do you build?" and offers one kit, skippable.
 

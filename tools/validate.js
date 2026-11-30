@@ -19,7 +19,7 @@ const REQUIRED = [
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
-  'main/kit-export.js', 'preload.js',
+  'main/kit-export.js', 'main/kit-install.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -55,7 +55,7 @@ const SCRIPTS = [
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
-  'main/kit-export.js', 'preload.js',
+  'main/kit-export.js', 'main/kit-install.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -99,7 +99,8 @@ const phase2Modules = [
   read('main/cost.js'), read('main/multimodal.js')
 ];
 const mainContracts = main + '\n' + mainSettingsSync + '\n' +
-  read('main/kit-export.js') + '\n' + phase2Modules.join('\n');
+  read('main/kit-export.js') + '\n' + read('main/kit-install.js') + '\n' +
+  phase2Modules.join('\n');
 const pkg = JSON.parse(read('package.json'));
 
 const scriptOrder = [
@@ -578,6 +579,9 @@ if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/kit-export.js')) {
   problems.push('electron-builder files must include main/kit-export.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/kit-install.js')) {
+  problems.push('electron-builder files must include main/kit-install.js.');
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
 }
@@ -879,13 +883,33 @@ if (!mainContracts.includes("KIT_EXPORT_CHANNEL = 'kit:exportFile'")) {
 if (!preloadSource.includes("invoke('kit:exportFile'")) {
   problems.push('preload.js must expose kits.exportFile.');
 }
+if (!mainContracts.includes("KIT_INSTALL_CHANNEL = 'kit:installFile'")) {
+  problems.push('main/kit-install.js must own the kit:installFile channel.');
+}
+if (!preloadSource.includes("invoke('kit:installFile'")) {
+  problems.push('preload.js must expose kits.installFile.');
+}
+const kitInstallSource = read('main/kit-install.js');
+for (const token of [
+  'showOpenDialog', 'assertWorkspaceDir(', 'parseKitManifest(', 'serializeKitManifest(',
+  'MAX_MANIFEST_BYTES', 'isInside(', 'addAllowed('
+]) {
+  if (!kitInstallSource.includes(token)) {
+    problems.push('main/kit-install.js is missing confinement token: ' + token);
+  }
+}
+if (!main.includes('kitInstall.registerKitInstallIpc(')) {
+  problems.push('main.js must register the kit install IPC module.');
+}
 const commandsSource = read('renderer/commands.js');
-if (!commandsSource.includes("id: 'kits.browse'") || !commandsSource.includes("id: 'kits.task'")) {
-  problems.push('renderer/commands.js must list the kit browser and kit task commands.');
+if (!commandsSource.includes("id: 'kits.browse'") || !commandsSource.includes("id: 'kits.task'") ||
+    !commandsSource.includes("id: 'kits.install'")) {
+  problems.push('renderer/commands.js must list the kit browser, task and install commands.');
 }
 if (!lifecycleSource.includes('async function openKitBrowser()') ||
     !lifecycleSource.includes('function switchKit(') ||
     !lifecycleSource.includes('function restoreActiveKit(') ||
+    !lifecycleSource.includes('async function installKitFlow(') ||
     !lifecycleSource.includes('async function runKitTaskFlow()') ||
     !lifecycleSource.includes('PB.applyKitSettings(')) {
   problems.push('renderer/lifecycle.js must expose the kit browser and reversible switch flow.');
