@@ -199,7 +199,8 @@ function commandList() {
     { id: 'phase2.open', label: 'Agent Tools: Open Workbench', run: () => win.PeaBoxRenderer.phase2.openWorkbench() },
     { id: 'phase2.audit', label: 'Agent Tools: Show MCP Audit', run: () => win.PeaBoxRenderer.phase2.openAudit() },
     { id: 'phase2.index', label: 'Agent Tools: Index Local Context', run: () => win.PeaBoxRenderer.phase2.indexFlow() },
-    { id: 'phase2.context', label: 'Agent Tools: Find Skills', run: () => win.PeaBoxRenderer.phase2.refreshContext() }
+    { id: 'phase2.context', label: 'Agent Tools: Find Skills', run: () => win.PeaBoxRenderer.phase2.refreshContext() },
+    { id: 'plugins.registry', label: 'Plugins: Browse Local Registry', run: () => host().openPluginRegistry() }
   ];
   return base.concat(S.pluginCommands || []);
 }

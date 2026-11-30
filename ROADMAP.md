@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.36.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.37.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -208,6 +208,17 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
   workers; plugin results and API arguments are size-bounded and sanitized.
 - Unit and E2E coverage confirms the worker has no `window`, `document`,
   `require` or `process`.
+
+### v0.37 — Local registry and CLI · SHIPPED
+
+- `PB.parsePluginRegistry()` validates a versioned static catalog with bounded
+  entries, SHA-256 hashes and optional signature metadata.
+- `main/plugin-registry.js` and `plugin:registry` inspect `.peabox/registry.json`
+  inside the authorized workspace; installed worker sources are hash-verified.
+- `Plugins: Browse Local Registry` opens a read-only modal showing publisher,
+  install state and verification state.
+- `tools/plugin-cli.js` provides offline `init` and `validate` commands via
+  `peabox-plugin`, `npm run plugin:init` and `npm run plugin:validate`.
 
 - Plugin manifest: `id`, `version`, `permissions`, `activationEvents`, contributions (commands, views, languages, themes, snippets, kits).
 - Out-of-process/worker plugins with a narrow API; no Node access in the renderer.

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "demo.hello",
+      "version": "1.0.0",
+      "name": "Demo Plugin",
+      "description": "Sandboxed worker fixture for the plugin SDK smoke test.",
+      "publisher": "PeaBox",
+      "main": "hello.js",
+      "sha256": "60a574d1df3908abf0aaccbd5793d0b7a5c4a9b7803cc0dae196dfde5f012d8b"
+    }
+  ]
+}

@@ -137,7 +137,8 @@ window.PeaBoxRenderer.host = {
   closeEntry, saveFile, showContextMenu,
   syncSplitModel, refreshOutline, editorAction, openLargeFileViewer,
   openMarkdownPreview, generateDocsFlow, stashBrowserFlow, toggleZenMode,
-  toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow, loadPlugins
+  toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow, loadPlugins,
+  openPluginRegistry
 };
 
 // Monaco cancels in-flight word-highlight requests when the editor model changes.
@@ -178,6 +179,7 @@ function handleMenuCommand(payload) {
     'view.markdownPreview': () => openMarkdownPreview(),
     'file.insertSnippet': () => insertSnippetFlow(),
     'app.settings': () => openSettings(),
+    'plugins.registry': () => openPluginRegistry(),
     'app.settingsProfiles': () => openSettings(),
     'app.shortcuts': () => showShortcuts(),
     'palette.commands': () => openPalette('commands'),
@@ -527,6 +529,40 @@ async function loadPlugins() {
     }
   } catch { /* plugin discovery must never block workspace loading */ }
 }
+
+async function openPluginRegistry() {
+  if (!api.plugins || !S.root) {
+    toast('Open a workspace to browse its plugin registry.', 'info', 4000);
+    return;
+  }
+  try {
+    const result = await api.plugins.registry(S.root);
+    const body = el('div');
+    const plugins = (result && result.plugins) || [];
+    if (result && result.error) {
+      body.appendChild(el('p', 'modal-note', result.error));
+    } else if (!result || !result.configured) {
+      body.appendChild(el('p', 'modal-note', 'This workspace has no .peabox/registry.json yet.'));
+    } else if (!plugins.length) {
+      body.appendChild(el('p', 'modal-note', 'The registry contains no plugins.'));
+    } else {
+      for (const plugin of plugins) {
+        const row = el('div', 'plugin-registry-row');
+        row.appendChild(el('strong', null, plugin.name + ' ' + plugin.version));
+        row.appendChild(el('div', 'modal-note', plugin.description));
+        const state = plugin.installed
+          ? (plugin.verified ? 'Installed · hash verified' : 'Installed · ' + (plugin.error || 'unverified'))
+          : (plugin.error || 'Not installed');
+        row.appendChild(el('div', 'modal-note', plugin.publisher + ' · ' + state));
+        body.appendChild(row);
+      }
+    }
+    await showModal({ title: 'Plugin Registry', body, actions: [{ label: 'Close', value: null }] });
+  } catch (err) {
+    toast('Could not load plugin registry: ' + err.message, 'error', 6000);
+  }
+}
+
 async function deployFlow() {
   const s = settings();
   let cmd = s.deployCommand || '';
@@ -1028,6 +1064,6 @@ function start() {
 }
 
   ns.lifecycle = {
-    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
+    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
   };
 })(window);

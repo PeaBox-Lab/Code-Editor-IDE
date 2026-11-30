@@ -16,7 +16,8 @@ const exists = (p) => fs.existsSync(path.join(root, p));
 const REQUIRED = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
-  'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js', 'preload.js',
+  'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
+  'main/plugin-registry.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -26,6 +27,7 @@ const REQUIRED = [
   'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/plugin-runtime.js',
   'renderer/lifecycle.js', 'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
   'locales/README.md', 'index.html', 'style.css', 'package.json',
+  'tools/plugin-cli.js', 'tests/fixture/.peabox/registry.json',
   '.github/workflows/ci.yml'
 ];
 
@@ -47,7 +49,8 @@ for (const doc of [
 const SCRIPTS = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
   'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
-  'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js', 'preload.js',
+  'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
+  'main/plugin-registry.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -56,7 +59,7 @@ const SCRIPTS = [
   'renderer/editor-tools.js', 'renderer/commands.js',
   'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/plugin-runtime.js',
   'renderer/lifecycle.js', 'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
-  'tools/validate.js', 'tools/postinstall.js',
+  'tools/validate.js', 'tools/plugin-cli.js', 'tools/postinstall.js',
   'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
 ];
 for (const file of SCRIPTS) {
@@ -120,7 +123,8 @@ const hostCallbacks = [
   'refreshBranches', 'closeEntry', 'saveFile', 'showContextMenu',
   'syncSplitModel', 'refreshOutline', 'editorAction', 'openLargeFileViewer',
   'openMarkdownPreview', 'generateDocsFlow', 'stashBrowserFlow', 'toggleZenMode',
-  'toggleVimMode', 'deployFlow', 'sshConnectFlow', 'runTaskFlow'
+  'toggleVimMode', 'deployFlow', 'sshConnectFlow', 'runTaskFlow',
+  'loadPlugins', 'openPluginRegistry'
 ];
 if (!hostMatch) problems.push('renderer/lifecycle.js must register window.PeaBoxRenderer.host.');
 else {
@@ -550,6 +554,9 @@ if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/plugin-host.js')) {
   problems.push('electron-builder files must include main/plugin-host.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/plugin-registry.js')) {
+  problems.push('electron-builder files must include main/plugin-registry.js.');
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
 }
@@ -729,6 +736,43 @@ if (!fixtureManifest.includes('"id": "demo.hello"') || !fixtureManifest.includes
 const fixtureWorker = read('tests/fixture/.peabox/plugins/demo/hello.js');
 if (!fixtureWorker.includes("registerHandler('demo.hello.say'")) {
   problems.push('Plugin fixture worker is missing the declared command handler.');
+}
+
+/* ---- local registry and scaffolding CLI ---- */
+
+if (!/\bparsePluginRegistry\s*:/.test(sharedSource)) {
+  problems.push('shared.js must export the static plugin registry parser.');
+}
+const pluginRegistrySource = read('main/plugin-registry.js');
+for (const token of ['PB.parsePluginRegistry(', 'createHash', 'pluginHost.source(', 'REGISTRY_FILE']) {
+  if (!pluginRegistrySource.includes(token)) problems.push('main/plugin-registry.js is missing: ' + token);
+}
+if (!main.includes("ipcMain.handle('plugin:registry'")) {
+  problems.push('main.js must expose the path-confined plugin:registry channel.');
+}
+if (!preloadSource.includes("invoke('plugin:registry'")) {
+  problems.push('preload.js must expose plugins.registry.');
+}
+if (!lifecycleSource.includes('async function openPluginRegistry()') ||
+    !lifecycleSource.includes("'plugins.registry': () => openPluginRegistry()")) {
+  problems.push('renderer/lifecycle.js must expose the plugin registry browser.');
+}
+if (!read('renderer/commands.js').includes("id: 'plugins.registry'")) {
+  problems.push('renderer/commands.js must list the plugin registry command.');
+}
+const pluginCliSource = read('tools/plugin-cli.js');
+for (const token of ["command === 'init'", "command === 'validate'", 'createHash', 'pluginHost.source(']) {
+  if (!pluginCliSource.includes(token)) problems.push('tools/plugin-cli.js is missing: ' + token);
+}
+if (!pkg.bin || pkg.bin['peabox-plugin'] !== 'tools/plugin-cli.js') {
+  problems.push('package.json must expose the peabox-plugin CLI binary.');
+}
+if (!pkg.scripts || !pkg.scripts['plugin:init'] || !pkg.scripts['plugin:validate']) {
+  problems.push('package.json needs plugin:init and plugin:validate scripts.');
+}
+const fixtureRegistry = read('tests/fixture/.peabox/registry.json');
+if (!fixtureRegistry.includes('"id": "demo.hello"') || !fixtureRegistry.includes('"sha256"')) {
+  problems.push('Plugin registry fixture is missing the demo entry or hash.');
 }
 
 /* ---- release channels and package-manager templates ---- */

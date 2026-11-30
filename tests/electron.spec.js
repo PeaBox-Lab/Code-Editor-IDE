@@ -138,6 +138,22 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(sandbox.status.sandboxed, true);
     assert.ok(sandbox.status.active.includes('demo.hello'));
 
+    const registry = await win.evaluate(
+      () => window.api.plugins.registry(window.PeaBoxRenderer.context.S.root)
+    );
+    assert.equal(registry.configured, true);
+    const registryEntry = (registry.plugins || []).find((p) => p.id === 'demo.hello');
+    assert.ok(registryEntry);
+    assert.equal(registryEntry.installed, true);
+    assert.equal(registryEntry.verified, true);
+    assert.equal(registryEntry.signatureVerified, false);
+
+    await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.openPluginRegistry(); });
+    await win.waitForSelector('#modal:not(.hidden)');
+    assert.match(await win.textContent('#modalBody'), /Demo Plugin/);
+    await win.locator('#modalFooter button').first().click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+
     // Regression: a nested folder must render instead of crashing.
     await win.waitForSelector('.tree-row');
     await win.locator('.tree-row', { hasText: 'src' }).first().click();

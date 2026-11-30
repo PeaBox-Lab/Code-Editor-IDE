@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const PB = require('../shared');
 const settingsSyncModule = require('../main/settings-sync');
@@ -1100,6 +1103,42 @@ test('plugin host discovers manifests and reads only validated worker source', (
   assert.equal(loaded.plugin.main, 'hello.js');
   assert.match(loaded.source, /registerHandler\('demo\.hello\.say'/);
   assert.equal(PH.source(root, 'missing.plugin').ok, false);
+});
+
+test('plugin registry validates entries and verifies installed worker hashes', () => {
+  const PR = require('../main/plugin-registry');
+  const root = path.resolve(__dirname, 'fixture');
+  const result = PR.inspect(root);
+  assert.equal(result.configured, true);
+  assert.equal(result.error, '');
+  const demo = result.plugins.find((p) => p.id === 'demo.hello');
+  assert.equal(demo.installed, true);
+  assert.equal(demo.verified, true);
+  assert.equal(demo.signatureVerified, false);
+
+  const bad = PB.parsePluginRegistry(JSON.stringify({
+    version: 1,
+    plugins: [{ id: 'demo.hello', version: '1.0.0', main: 'hello.js', sha256: 'nope' }]
+  }));
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /SHA-256/);
+});
+
+test('plugin CLI scaffolds and validates a worker plugin', () => {
+  const cli = path.resolve(__dirname, '..', 'tools', 'plugin-cli.js');
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-cli-'));
+  try {
+    const created = JSON.parse(execFileSync(process.execPath, [cli, 'init', target, 'cli.demo'], { encoding: 'utf8' }));
+    assert.equal(created.ok, true);
+    assert.equal(created.id, 'cli.demo');
+    assert.ok(fs.existsSync(path.join(target, '.peabox', 'plugins', 'cli.demo', 'peabox-plugin.json')));
+
+    const checked = JSON.parse(execFileSync(process.execPath, [cli, 'validate', target, 'cli.demo'], { encoding: 'utf8' }));
+    assert.equal(checked.ok, true);
+    assert.match(checked.sha256, /^[a-f0-9]{64}$/);
+  } finally {
+    fs.rmSync(target, { recursive: true, force: true });
+  }
 });
 
 test('release channel metadata keeps auto-update opt-in and feed explicit', () => {

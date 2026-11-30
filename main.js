@@ -17,6 +17,7 @@ const PB = require('./shared');
 const terminalSupport = require('./main/terminal-support');
 const releaseChannel = require('./main/release-channel');
 const pluginHost = require('./main/plugin-host');
+const pluginRegistry = require('./main/plugin-registry');
 
 const PKG = (() => { try { return require('./package.json'); } catch { return {}; } })();
 
@@ -680,6 +681,18 @@ ipcMain.handle('plugin:source', async (_, payload) => {
   try { return pluginHost.source(assertWorkspaceDir(root), id); }
   catch (err) {
     return { ok: false, error: String(err && err.message || err).slice(0, 300) };
+  }
+});
+
+ipcMain.handle('plugin:registry', async (_, payload) => {
+  const root = payload && payload.root;
+  if (!root) return { configured: false, plugins: [], error: 'Invalid registry request.' };
+  try { return pluginRegistry.inspect(assertWorkspaceDir(root)); }
+  catch (err) {
+    return {
+      configured: false, plugins: [],
+      error: String(err && err.message || err).slice(0, 300)
+    };
   }
 });
 

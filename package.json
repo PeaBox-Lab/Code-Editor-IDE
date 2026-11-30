@@ -1,9 +1,12 @@
 {
   "name": "peabox-ide",
-  "version": "0.36.0",
+  "version": "0.37.0",
   "private": true,
   "description": "A fast, local-first desktop code editor with a lazy explorer, async search, Git integration, runtimes, terminals and crash recovery.",
   "main": "main.js",
+  "bin": {
+    "peabox-plugin": "tools/plugin-cli.js"
+  },
   "author": "PeaBox",
   "license": "MIT",
   "engines": {
@@ -27,7 +30,9 @@
     "signing:check": "node tools/signing-check.js",
     "postinstall": "node tools/postinstall.js",
     "audit": "npm audit --omit=dev",
-    "demo:capture": "node tools/capture-demo.js"
+    "demo:capture": "node tools/capture-demo.js",
+    "plugin:init": "node tools/plugin-cli.js init",
+    "plugin:validate": "node tools/plugin-cli.js validate"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
@@ -62,6 +67,7 @@
       "main/terminal-support.js",
       "main/release-channel.js",
       "main/plugin-host.js",
+      "main/plugin-registry.js",
       "preload.js",
       "renderer.js",
       "renderer/**/*",

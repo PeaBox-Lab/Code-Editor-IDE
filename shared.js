@@ -2470,6 +2470,55 @@
     return lines.join('\n');
   }
 
+  /* Static plugin registry contract. Entries are hashed locally before they are
+     shown as verified; signature verification is a later release concern. */
+  var REGISTRY_VERSION = 1;
+
+  function parsePluginRegistry(text) {
+    var data;
+    try { data = JSON.parse(str(text)); }
+    catch (err) { return { ok: false, error: 'Invalid registry JSON: ' + err.message }; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { ok: false, error: 'Plugin registry must be an object.' };
+    }
+    if (data.version !== REGISTRY_VERSION) {
+      return { ok: false, error: 'Unsupported plugin registry version.' };
+    }
+    if (!Array.isArray(data.plugins) || data.plugins.length > 200) {
+      return { ok: false, error: 'Plugin registry must contain at most 200 entries.' };
+    }
+    var plugins = [];
+    for (var i = 0; i < data.plugins.length; i++) {
+      var row = data.plugins[i] || {};
+      var base = parsePluginManifest(JSON.stringify({
+        id: row.id, version: row.version, main: row.main,
+        name: row.name, description: row.description
+      }));
+      if (!base.ok) return { ok: false, error: 'Invalid registry entry: ' + base.error };
+      var sha = str(row.sha256).trim().toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(sha)) {
+        return { ok: false, error: 'Registry entry needs a SHA-256 hash.' };
+      }
+      var signature = str(row.signature).trim();
+      if (signature && !/^[A-Za-z0-9+/=_-]{1,512}$/.test(signature)) {
+        return { ok: false, error: 'Registry signature is malformed.' };
+      }
+      if (plugins.some(function (p) { return p.id === base.plugin.id; })) continue;
+      plugins.push({
+        id: base.plugin.id,
+        version: base.plugin.version,
+        name: base.plugin.name,
+        description: base.plugin.description,
+        publisher: str(row.publisher || 'community').trim().slice(0, 120) || 'community',
+        main: base.plugin.main,
+        sha256: sha,
+        signature: signature,
+        signatureVerified: false
+      });
+    }
+    return { ok: true, registry: { version: REGISTRY_VERSION, plugins: plugins } };
+  }
+
   /* Platform-aware guidance when node-pty has no matching native binary. */
   function terminalGuidance(platform, detail) {
     var p = str(platform || (typeof process !== 'undefined' && process.platform) || '');
@@ -2577,6 +2626,7 @@
     createTranslator: createTranslator,
     PLUGIN_PERMISSIONS: PLUGIN_PERMISSIONS,
     parsePluginManifest: parsePluginManifest,
+    parsePluginRegistry: parsePluginRegistry,
     buildPluginWorkerSource: buildPluginWorkerSource,
     terminalGuidance: terminalGuidance,
     portableDataDir: portableDataDir,

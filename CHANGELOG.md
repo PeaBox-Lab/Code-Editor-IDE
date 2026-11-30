@@ -7,6 +7,25 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.37.0] — 2026-11-30
+
+### Added
+
+- `PB.parsePluginRegistry()` and `main/plugin-registry.js` validate a static
+  `.peabox/registry.json` and hash-check installed worker sources.
+- `plugin:registry` IPC and `plugins.registry` preload API expose the catalog
+  only from the authorized workspace.
+- `Plugins: Browse Local Registry` command shows publisher, install and
+  verification state in a read-only modal.
+- `tools/plugin-cli.js` adds offline `init` and `validate` commands, exposed as
+  `peabox-plugin`, `npm run plugin:init` and `npm run plugin:validate`.
+
+### Changed
+
+- Version bumped from 0.36.0 to 0.37.0. Signature verification remains a later
+  slice; this fast-track release produced no artifacts. Validation, unit, lint
+  and E2E gates ran.
+
 ## [0.36.0] — 2026-11-30
 
 ### Added
@@ -741,6 +760,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.37.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.37.0
 [0.36.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.36.0
 [0.35.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.35.0
 [0.34.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.34.0
