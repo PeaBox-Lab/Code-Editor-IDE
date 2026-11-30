@@ -12,6 +12,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const PB = require('../shared');
 
 const root = path.resolve(__dirname, '..');
 const electronExe = path.join(root, 'node_modules', 'electron', 'dist',
@@ -72,9 +73,7 @@ const result = rebuild();
 if (result.error || result.status !== 0) {
   console.warn('');
   console.warn('[peabox] Native module rebuild failed — this is not fatal.');
-  console.warn('[peabox] PeaBox will start; the integrated terminal needs node-pty.');
-  console.warn('[peabox] Install "Desktop development with C++" from Visual Studio Build Tools, then run:');
-  console.warn('         npx electron-builder install-app-deps');
+  console.warn('[peabox] ' + PB.terminalGuidance(process.platform));
   console.warn('');
 }
 

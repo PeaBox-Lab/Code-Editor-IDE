@@ -110,6 +110,7 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   terminal: {
+    status: () => invoke('terminal:status'),
     create: (payload) => invoke('terminal:create', payload),
     input: (payload) => send('terminal:input', payload),
     resize: (payload) => send('terminal:resize', payload),

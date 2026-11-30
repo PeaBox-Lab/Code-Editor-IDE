@@ -14,6 +14,7 @@ const { StringDecoder } = require('string_decoder');
 const { pathToFileURL } = require('url');
 const writeFileAtomic = require('write-file-atomic');
 const PB = require('./shared');
+const terminalSupport = require('./main/terminal-support');
 
 const PKG = (() => { try { return require('./package.json'); } catch { return {}; } })();
 
@@ -540,6 +541,7 @@ ipcMain.handle('app:info', () => ({
   portableDir: portable.active ? portable.dir : '',
   portableRequested: requestedPortable.active,
   portableFallback: portable.fallback,
+  terminal: terminalSupport.status(),
   cli: cliTarget()
 }));
 
@@ -1350,10 +1352,12 @@ ipcMain.handle('file:eol', async (_, payload) => {
 
 /* ---------------- IPC: terminal ---------------- */
 
+ipcMain.handle('terminal:status', () => terminalSupport.status());
+
 ipcMain.handle('terminal:create', async (_, payload) => {
   let pty;
   try { pty = require('node-pty'); }
-  catch (err) { return { ok: false, error: 'node-pty could not be loaded. Run npm install and restart; if it persists, rebuild it with Visual Studio C++ Build Tools. ' + err.message }; }
+  catch (err) { return { ok: false, error: terminalSupport.guidance(process.platform, err.message) }; }
 
   let cwd;
   try { cwd = payload && payload.cwd ? assertWorkspaceDir(payload.cwd) : app.getPath('home'); }
@@ -1384,7 +1388,7 @@ ipcMain.handle('terminal:create', async (_, payload) => {
     });
     return { ok: true, id, clientId, shell: shellPath, conpty: IS_WIN };
   } catch (err) {
-    return { ok: false, error: err.message };
+    return { ok: false, error: terminalSupport.guidance(process.platform, err.message) };
   }
 });
 

@@ -1045,6 +1045,18 @@ test('Phase 2 helpers frame MCP messages, diff files, parse skills and price req
   assert.equal(PB.summarizeMcpArgs({ a: 'x'.repeat(3000) }).length, 1200);
 });
 
+test('terminal guidance gives platform-specific recovery steps and keeps detail bounded', () => {
+  assert.match(PB.terminalGuidance('win32', 'boom'), /Visual Studio Build Tools/);
+  assert.match(PB.terminalGuidance('darwin'), /xcode-select --install/);
+  assert.match(PB.terminalGuidance('linux'), /build-essential/);
+  assert.match(PB.terminalGuidance('freebsd'), /native build toolchain/);
+  const detail = 'x'.repeat(500);
+  const text = PB.terminalGuidance('linux', detail);
+  assert.ok(text.includes('x'.repeat(300)));
+  assert.ok(!text.includes('x'.repeat(301)));
+  assert.match(text, /npx electron-builder install-app-deps/);
+});
+
 test('translator interpolates values, falls back to English and rejects unknown locales', () => {
   const tr = PB.createTranslator({
     en: { greeting: 'Hello {{ name }}', ready: 'Ready' },

@@ -7,6 +7,24 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.33.0] — 2026-11-30
+
+### Added
+
+- `main/terminal-support.js` and a `terminal:status` IPC channel reporting
+  node-pty load state, platform, architecture, Electron version and whether a
+  matching prebuild directory is present.
+- `app:info` now includes the terminal support summary.
+- Shared `terminalGuidance()` gives platform-specific recovery instructions for
+  Windows, macOS and Linux; `postinstall` and terminal creation use the same text.
+
+### Changed
+
+- README troubleshooting and requirements describe cross-platform terminal
+  degradation instead of Windows-only rebuild instructions.
+- Version bumped from 0.32.0 to 0.33.0. This fast-track slice again produced no
+  release artifacts; validation, unit, lint and E2E gates ran before the next slice.
+
 ## [0.32.0] — 2026-11-30
 
 ### Added
@@ -671,6 +689,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.33.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.33.0
 [0.32.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.32.0
 [0.31.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.31.0
 [0.30.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.30.0

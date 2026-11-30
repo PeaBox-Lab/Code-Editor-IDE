@@ -70,6 +70,12 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(localization.explorerAria, 'Explorer');
     assert.ok(localization.available.includes('en'));
 
+    const terminalStatus = await win.evaluate(() => window.api.terminal.status());
+    assert.equal(typeof terminalStatus.loaded, 'boolean');
+    assert.equal(terminalStatus.platform, process.platform);
+    assert.equal(typeof terminalStatus.prebuildFound, 'boolean');
+    assert.equal(typeof terminalStatus.guidance, 'string');
+
     // A skip link moves keyboard focus straight to the editor.
     assert.equal(await win.locator('.skip-link').count(), 1);
     await win.locator('.skip-link').focus();

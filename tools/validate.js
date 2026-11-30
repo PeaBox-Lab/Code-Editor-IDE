@@ -15,7 +15,8 @@ const exists = (p) => fs.existsSync(path.join(root, p));
 
 const REQUIRED = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
-  'main/local-context.js', 'main/cost.js', 'main/multimodal.js', 'preload.js',
+  'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
+  'main/terminal-support.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -41,7 +42,8 @@ for (const doc of [
 
 const SCRIPTS = [
   'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
-  'main/local-context.js', 'main/cost.js', 'main/multimodal.js', 'preload.js',
+  'main/local-context.js', 'main/cost.js', 'main/multimodal.js',
+  'main/terminal-support.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -535,6 +537,9 @@ if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/settings-sync.js')) {
   problems.push('electron-builder files must include main/settings-sync.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/terminal-support.js')) {
+  problems.push('electron-builder files must include main/terminal-support.js.');
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
 }
@@ -641,6 +646,32 @@ if (!read('renderer/lifecycle.js').includes("tr('status.ready'")) {
 }
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('locales/**/*')) {
   problems.push('electron-builder files must include locales/**/*.');
+}
+
+/* ---- terminal prebuild reporting and graceful degradation ---- */
+
+if (!/\bterminalGuidance\s*:/.test(sharedSource)) {
+  problems.push('shared.js must export terminalGuidance for platform-specific help.');
+}
+const terminalSupport = read('main/terminal-support.js');
+for (const token of ['prebuildFound', 'require(\'node-pty\')', 'PB.terminalGuidance']) {
+  if (!terminalSupport.includes(token)) problems.push('main/terminal-support.js is missing: ' + token);
+}
+if (!main.includes("ipcMain.handle('terminal:status'")) {
+  problems.push('main.js must expose the terminal:status channel.');
+}
+if (!main.includes('terminalSupport.status()')) {
+  problems.push('app:info must report terminal support status.');
+}
+if (!read('preload.js').includes("status: () => invoke('terminal:status')")) {
+  problems.push('preload.js must expose terminal.status.');
+}
+if (!read('tools/postinstall.js').includes('PB.terminalGuidance(')) {
+  problems.push('postinstall must use the shared platform-aware terminal guidance.');
+}
+const troubleshooting = read('README.md');
+for (const hint of ['Xcode Command Line Tools', 'build-essential', 'Visual Studio Build Tools']) {
+  if (!troubleshooting.includes(hint)) problems.push('README troubleshooting is missing: ' + hint);
 }
 
 const zeroSetupDoc = read('docs/zero-setup.md');

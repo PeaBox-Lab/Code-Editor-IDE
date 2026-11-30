@@ -1,4 +1,4 @@
-# PeaBox IDE v0.32.0
+# PeaBox IDE v0.33.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -134,9 +134,10 @@ npm start
   work on all three; signed/notarized release artifacts need the credentials in
   `SIGNING.md`.
 - **Source mode:** Windows, macOS or Linux with Node.js 20+ and npm 10+.
-- `node-pty` ships a prebuilt binary verified against the bundled Electron
-  runtime; `tools/postinstall.js` checks it and only attempts a source rebuild
-  when needed. The editor, Git, search and run panel work without a terminal.
+- `node-pty` prebuilds are probed at install time; when none matches the target
+  OS, architecture or Electron runtime, `tools/postinstall.js` attempts a source
+  rebuild and reports platform-specific guidance instead of failing the install.
+  The editor, Git, search and run panel work without a terminal.
 
 ## Documentation
 
@@ -229,10 +230,13 @@ main process (Node + Git)  <-- IPC via contextBridge -->  renderer (Monaco + UI)
 
 ## Troubleshooting
 
-- **Terminal says node-pty could not be loaded** — the prebuilt binary does not
-  match this Electron version. Install Desktop development with C++ via Visual
-  Studio Build Tools, run `npx electron-builder install-app-deps`, and restart.
-  Everything except the terminal keeps working.
+- **Terminal says node-pty could not be loaded** — no prebuilt binary matches
+  this OS, architecture or Electron version. PeaBox reports the issue through
+  `window.api.terminal.status()` and shows platform-specific steps:
+  Visual Studio Build Tools on Windows, Xcode Command Line Tools
+  (`xcode-select --install`) on macOS, or build-essential and Python 3 on Linux. Run
+  `npx electron-builder install-app-deps` and restart. Everything except the
+  terminal keeps working.
 - **Editor is blank** — rerun `npm install` so Monaco and `@xterm/*` are present.
 - **Git commands time out** — ensure Git is on `PATH` and credentials work
   non-interactively; PeaBox disables credential prompts.

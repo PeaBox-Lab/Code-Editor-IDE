@@ -2324,6 +2324,24 @@
 
   /* Portable data directory resolution. The renderer never chooses this path;
      only main passes its own environment, executable path and marker state. */
+  /* Platform-aware guidance when node-pty has no matching native binary. */
+  function terminalGuidance(platform, detail) {
+    var p = str(platform || (typeof process !== 'undefined' && process.platform) || '');
+    var steps;
+    if (p === 'win32') {
+      steps = 'Install "Desktop development with C++" from Visual Studio Build Tools.';
+    } else if (p === 'darwin') {
+      steps = 'Install Xcode Command Line Tools with `xcode-select --install`.';
+    } else if (p === 'linux') {
+      steps = 'Install a C++ toolchain (`build-essential`) and Python 3.';
+    } else {
+      steps = 'Install the native build toolchain for this platform.';
+    }
+    return 'The integrated terminal needs node-pty. ' + steps +
+      ' Then run `npx electron-builder install-app-deps` and restart PeaBox. ' +
+      str(detail || '').slice(0, 300);
+  }
+
   /* Dependency-free translation primitives. Renderer bundles register their
      own dictionaries; missing keys fall back to English or the caller text. */
   function createTranslator(bundles, locale) {
@@ -2411,6 +2429,7 @@
     sanitizeMcpServers: sanitizeMcpServers,
     summarizeMcpArgs: summarizeMcpArgs,
     createTranslator: createTranslator,
+    terminalGuidance: terminalGuidance,
     portableDataDir: portableDataDir,
     LANGUAGES: LANGUAGES,
     str: str,
