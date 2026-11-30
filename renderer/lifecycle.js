@@ -138,7 +138,8 @@ window.PeaBoxRenderer.host = {
   syncSplitModel, refreshOutline, editorAction, openLargeFileViewer,
   openMarkdownPreview, generateDocsFlow, stashBrowserFlow, toggleZenMode,
   toggleVimMode, deployFlow, sshConnectFlow, runTaskFlow, runKitTaskFlow,
-  installKitFlow, loadPlugins, openPluginRegistry, openKitBrowser, openKitCatalog
+  installKitFlow, loadPlugins, openPluginRegistry, openKitBrowser, openKitCatalog,
+  openKitOnboarding
 };
 
 // Monaco cancels in-flight word-highlight requests when the editor model changes.
@@ -182,6 +183,7 @@ function handleMenuCommand(payload) {
     'plugins.registry': () => openPluginRegistry(),
     'kits.browse': () => openKitBrowser(),
     'kits.catalog': () => openKitCatalog(),
+    'kits.onboarding': () => openKitOnboarding({ force: true }),
     'kits.task': () => runKitTaskFlow(),
     'kits.install': () => installKitFlow(),
     'app.settingsProfiles': () => openSettings(),
@@ -769,6 +771,113 @@ async function openKitCatalog() {
   } catch (err) {
     toast('Could not load the kit catalog: ' + err.message, 'error', 6000);
   }
+}
+
+function kitOnboardingState() {
+  if (!S.state) S.state = PB.defaultState();
+  if (!S.state.kitOnboarding) S.state.kitOnboarding = PB.sanitizeKitOnboarding(null);
+  return S.state.kitOnboarding;
+}
+
+function recordKitOnboarding(status, suggestion) {
+  const record = kitOnboardingState();
+  record.status = status;
+  record.suggestion = suggestion || '';
+  record.updatedAt = new Date().toISOString();
+  S.state.kitOnboarding = PB.sanitizeKitOnboarding(record);
+  persistSoon();
+  return S.state.kitOnboarding;
+}
+
+async function openKitOnboarding(options) {
+  const request = options && typeof options === 'object' ? options : {};
+  const record = kitOnboardingState();
+  if (!request.force && record.status !== 'unseen') return false;
+  if (S.modalOpen) return false;
+
+  const roles = PB.kitRoles();
+  const body = el('div');
+  body.appendChild(el('p', 'modal-note',
+    tr('kit.onboardingPrompt', 'What do you build? Pick a role and PeaBox will suggest one reviewed offline kit. Nothing is applied until you confirm.')));
+  const list = el('div', 'modal-list');
+  for (const role of roles) {
+    const item = el('div', 'modal-item');
+    item.appendChild(el('div', 'mi-title', role.label));
+    item.appendChild(el('div', 'mi-sub', role.hint));
+    item.tabIndex = 0;
+    item.setAttribute('role', 'option');
+    item.dataset.role = role.id;
+    list.appendChild(item);
+  }
+  body.appendChild(list);
+
+  const roleId = await showModal({
+    title: 'Welcome to PeaBox',
+    body,
+    actions: [{ label: 'Skip', value: 'skip' }],
+    onReady: ({ finish }) => {
+      for (const item of list.querySelectorAll('[data-role]')) {
+        item.onclick = () => finish(item.dataset.role);
+        item.onkeydown = (event) => {
+          if (event.key === 'Enter') { event.preventDefault(); finish(item.dataset.role); }
+        };
+      }
+    }
+  });
+  if (!roleId || roleId === 'skip') {
+    recordKitOnboarding('dismissed', '');
+    return false;
+  }
+
+  const suggestion = PB.suggestKitForRole(roleId);
+  if (!suggestion) {
+    recordKitOnboarding('dismissed', '');
+    return false;
+  }
+
+  let pin = null;
+  try {
+    const result = await api.kits.catalog();
+    pin = ((result && result.catalog && result.catalog.kits) || [])
+      .find((entry) => entry.id === suggestion.kitId);
+  } catch { /* handled below if the catalog cannot be read */ }
+  const kits = await availableKits();
+  const kit = kits.find((item) => item.id === suggestion.kitId);
+  if (!kit || !pin) {
+    toast('No catalog kit is available for that role yet.', 'warn', 4000);
+    recordKitOnboarding('dismissed', suggestion.kitId);
+    return false;
+  }
+
+  const recBody = el('div');
+  recBody.appendChild(el('p', 'modal-note', 'Based on ' + suggestion.label + ', start with ' + kit.name + '.'));
+  recBody.appendChild(el('p', null, kit.description || suggestion.hint));
+  recBody.appendChild(el('div', 'modal-note',
+    'Reviewed offline kit · v' + kit.version + ' · ' + pin.sha256.slice(0, 12) + '…'));
+  recBody.appendChild(el('p', 'modal-note',
+    'Applying changes only the allowlisted settings this kit declares. Task commands stay inert until you explicitly run them later.'));
+
+  const decision = await showModal({
+    title: 'Recommended Kit',
+    body: recBody,
+    actions: [{ label: 'Not now', value: 'dismiss' }, { label: 'Apply kit', value: 'apply', class: 'primary' }]
+  });
+  if (decision !== 'apply') {
+    recordKitOnboarding('dismissed', suggestion.kitId);
+    return false;
+  }
+
+  switchKit(kit);
+  recordKitOnboarding('completed', suggestion.kitId);
+  return true;
+}
+
+async function maybeOfferKitOnboarding(info) {
+  if (info && info.testMode) return false;
+  if (activeKit() || S.modalOpen) return false;
+  if (kitOnboardingState().status !== 'unseen') return false;
+  await openKitOnboarding();
+  return true;
 }
 
 async function runKitTaskFlow() {
@@ -1398,6 +1507,7 @@ async function boot() {
   }
 
   hideBoot();
+  void maybeOfferKitOnboarding(info).catch(() => { /* onboarding never blocks boot */ });
 }
 
 
@@ -1416,6 +1526,6 @@ function start() {
 }
 
   ns.lifecycle = {
-    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, openKitBrowser, openKitCatalog, switchKit, restoreActiveKit, exportKit, installKitFlow, runKitTaskFlow, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
+    handleMenuCommand, dispatchKeyBinding, renderMarkdown, inlineMd, openMarkdownPreview, runTaskFlow, stashBrowserFlow, toggleZenMode, cycleEnv, applyEnv, generateDocsFlow, initPluginApi, deployFlow, openLargeFileViewer, sshConnectFlow, toggleVimMode, updateVimStatus, vimHandleKey, isTypingTarget, isFileDrag, wireExternalDragDrop, handleDroppedFiles, onKeyDown, collapseAll, onWorkspaceChanged, openPluginRegistry, openKitBrowser, openKitCatalog, openKitOnboarding, maybeOfferKitOnboarding, switchKit, restoreActiveKit, exportKit, installKitFlow, runKitTaskFlow, bindEvents, bindSubscriptions, uriToFile, restoreSession, hideBoot, boot, start
   };
 })(window);

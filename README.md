@@ -1,4 +1,4 @@
-# PeaBox IDE v0.42.0
+# PeaBox IDE v0.45.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -90,9 +90,13 @@ cannot install software.
   kits reversibly, captures only allowlisted values, exports a validated
   manifest, and installs or updates a kit from a JSON file chosen in native
   dialogs. A maintainer-reviewed offline catalog pins canonical SHA-256 hashes
-  so catalog installs reject altered manifests. Applied snippets join Insert
-  Snippet; task templates run only after an explicit review step, and plugin
-  references remain declarations.
+  so catalog installs reject altered manifests. First-run onboarding asks what
+  you build, suggests one reviewed kit and applies it only after confirmation;
+  it can be skipped and never runs task commands. `npm run kit:check` validates
+  manifests, catalog pins and per-kit reference projects offline. Applied
+  snippets join Insert Snippet; task templates run only after an explicit review
+  step, and plugin references remain declarations. Per-kit SEO pages live in
+  `docs/kits/`, with a classroom guide in `docs/education/pilot-guide.md`.
 - **Security** — sandboxed renderer, context isolation, strict CSP, path
   confinement to workspace roots, atomic writes, shell-free process execution,
   encrypted keys and a static validator that enforces these rules in CI.
@@ -164,6 +168,8 @@ npm start
 - `CONTRIBUTING.md` — ground rules and development workflow
 - `SIGNING.md` — release signing and notarization setup for all platforms
 - `docs/zero-setup.md` — honest comparison and reproducible demo links
+- `docs/kits/index.md` — portable IDE landing pages for all nine role kits
+- `docs/education/pilot-guide.md` — offline classroom pilot and USB image guide
 - `AUDIT.md`, `AUDIT_REPORT.md`, `FINAL_AUDIT.md` — historical quality reviews
 - `RELEASE_NOTES_v0.16.0.md`, `RELEASE_NOTES_v0.17.0.md` — older release notes
 
@@ -175,6 +181,9 @@ npm run test:unit    :: node:test suite for shared helpers
 npm run test:e2e     :: Playwright Electron smoke test
 npm run lint         :: ESLint 9 flat config
 npm run test         :: validate + unit tests
+npm run kit:check    :: verify catalog hash pins and kit reference projects
+npm run kit:validate :: parse workspace kit manifests with the app's validator
+npm run kit:smoke    :: simulate reversible switching across every role kit
 npm run signing:check :: report configured signing credentials (no secrets shown)
 npm run build        :: validate + unit tests + Windows portable/zip/installer in dist/
 npm run build:win    :: Windows portable/zip
@@ -192,6 +201,8 @@ npm run audit        :: npm audit --omit=dev
 | --- | --- |
 | `main.js` | Electron main process: window, persistence, IPC, filesystem, Git, runtimes, terminals, LSP/DAP, AI, recovery |
 | `main/settings-sync.js` | Settings export/import and Git sync IPC, with dialog-based repository authorization |
+| `main/kit-catalog.js` | Maintainer-reviewed offline catalog with canonical SHA-256 pins |
+| `main/kit-landing.js` | Per-kit SEO snippets generated from reviewed manifests |
 | `preload.js` | Context-isolated bridge exposing the namespaced `window.api` |
 | `renderer/dom.js` | Classic-script DOM helpers in the `window.PeaBoxRenderer` namespace |
 | `renderer/context.js` | Shared session state and core accessors for renderer modules |
@@ -219,6 +230,7 @@ npm run audit        :: npm audit --omit=dev
 | `tests/unit.test.js` | Unit coverage for helpers, Git parsing, fuzzy matching, LSP framing, command builders |
 | `tests/electron.spec.js` | End-to-end smoke test including terminal and task flows |
 | `tools/validate.js` | Static architectural and security validation |
+| `tools/kit-cli.js` | Offline kit manifest, catalog-pin and reference-project quality gate |
 | `tools/postinstall.js` | node-pty prebuild probe with non-fatal rebuild fallback |
 | `tools/capture-demo.js` | Reproducible Playwright demo capture encoded with ffmpeg |
 | `.github/workflows/ci.yml` | Windows/macOS/Linux test and build matrix |

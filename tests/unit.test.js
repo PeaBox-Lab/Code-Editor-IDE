@@ -15,6 +15,8 @@ const contextModule = require('../main/local-context');
 const costModule = require('../main/cost');
 const mediaModule = require('../main/multimodal');
 const signing = require('../tools/signing-check.js');
+const kitCli = require('../tools/kit-cli.js');
+const kitLanding = require('../main/kit-landing.js');
 
 test('escapeHtml neutralises markup', () => {
   assert.equal(PB.escapeHtml('<b>"x" & \'y\'</b>'), '&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;');
@@ -1385,6 +1387,84 @@ test('curated kit catalog pins reviewed first-party manifests', () => {
   assert.equal(result.catalog.kits[0].id, first.id);
   assert.equal(result.catalog.kits[0].sha256, expected);
   assert.equal(KC.list({ kits: { kits: [{ id: 'bad', error: 'invalid' }] } }).catalog.kits.length, 0);
+});
+
+test('role onboarding state is bounded, skippable and suggestion-only', () => {
+  assert.deepEqual(PB.defaultState().kitOnboarding, {
+    status: 'unseen', suggestion: '', updatedAt: ''
+  });
+  const clean = PB.sanitizeKitOnboarding({
+    status: 'completed',
+    suggestion: 'PEABOX.WEB',
+    updatedAt: '2026-11-30T12:00:00Z',
+    kitId: 'peabox.python'
+  });
+  assert.equal(clean.status, 'completed');
+  assert.equal(clean.suggestion, 'peabox.web');
+  assert.equal(clean.updatedAt, '2026-11-30T12:00:00Z');
+  assert.equal(PB.sanitizeKitOnboarding({ status: 'auto-apply', suggestion: 'x' }).status, 'unseen');
+  assert.equal(PB.sanitizeKitOnboarding({ suggestion: '../../etc/passwd' }).suggestion, '');
+
+  const roles = PB.kitRoles();
+  assert.equal(roles.length, 9);
+  assert.equal(new Set(roles.map((role) => role.id)).size, 9);
+  assert.deepEqual(PB.suggestKitForRole('python'), roles.find((role) => role.id === 'python'));
+  assert.equal(PB.suggestKitForRole('unknown'), null);
+  assert.deepEqual(PB.suggestKitForRole('WEB'), roles.find((role) => role.id === 'web'));
+  const state = PB.sanitizeState({ kitOnboarding: { status: 'dismissed' } });
+  assert.equal(state.kitOnboarding.status, 'dismissed');
+});
+
+test('kit quality gate validates manifests, pins and reference projects', () => {
+  assert.deepEqual(PB.defaultState().activeKits, {});
+  const catalogCheck = kitCli.checkCatalog();
+  assert.equal(catalogCheck.ok, true, JSON.stringify(catalogCheck.problems));
+  assert.equal(catalogCheck.count, 9);
+
+  const smoke = kitCli.smoke();
+  assert.equal(smoke.ok, true, JSON.stringify(smoke.problems));
+  assert.equal(smoke.results.length, 9);
+  assert.equal(smoke.settingsRestored, true);
+
+  const local = kitCli.validate({ target: path.join(__dirname, 'fixture') });
+  assert.equal(local.ok, true, JSON.stringify(local.manifests));
+  assert.equal(local.manifests[0].id, 'fixture.local');
+
+  const first = require('../main/first-party-kits').list().kits[0];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-kit-cli-'));
+  const file = path.join(dir, 'peabox-kit.json');
+  try {
+    fs.writeFileSync(file, PB.serializeKitManifest(first));
+    assert.equal(kitCli.validateManifestFile(file, { catalog: true }).ok, true);
+    const tampered = JSON.parse(fs.readFileSync(file, 'utf8'));
+    tampered.name = 'Tampered By Quality Gate';
+    fs.writeFileSync(file, JSON.stringify(tampered));
+    const result = kitCli.validateManifestFile(file, { catalog: true });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /catalog/i);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('per-kit landing snippets reuse reviewed catalog pins', () => {
+  const result = kitLanding.list();
+  assert.equal(result.landing.version, 1);
+  assert.equal(result.landing.entries.length, 9);
+  const slugs = result.landing.entries.map((entry) => entry.slug);
+  assert.equal(new Set(slugs).size, 9);
+  const pins = require('../main/kit-catalog').list().catalog.kits;
+  for (const entry of result.landing.entries) {
+    assert.match(entry.seoTitle, /USB Stick/);
+    assert.ok(entry.metaDescription.includes('offline'));
+    assert.ok(entry.keywords.some((keyword) => /portable/i.test(keyword)));
+    assert.ok(entry.contents.snippets.length >= 1);
+    assert.ok(entry.contents.tasks.length >= 1);
+    const pin = pins.find((item) => item.id === entry.id);
+    assert.equal(entry.sha256, pin.sha256);
+    assert.equal(entry.reviewed, true);
+  }
+  assert.equal(kitCli.landing().landing.entries.length, 9);
 });
 
 test('kit activation records restore only the captured settings', () => {

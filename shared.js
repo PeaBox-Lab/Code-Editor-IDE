@@ -1749,7 +1749,8 @@
       activeFile: null,
       gitMessage: '',
       settings: defaultSettings(),
-      activeKits: {}
+      activeKits: {},
+      kitOnboarding: { status: 'unseen', suggestion: '', updatedAt: '' }
     };
   }
 
@@ -1770,6 +1771,7 @@
     if (typeof raw.activeFile === 'string') out.activeFile = raw.activeFile;
     if (typeof raw.gitMessage === 'string') out.gitMessage = raw.gitMessage.slice(0, 5000);
     out.activeKits = sanitizeActiveKits(raw.activeKits);
+    out.kitOnboarding = sanitizeKitOnboarding(raw.kitOnboarding);
 
     var rs = raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings) ? raw.settings : {};
     var s = sanitizeSettings(rs);
@@ -2680,6 +2682,54 @@
     return out;
   }
 
+  /* Role choices are inert UI data: each maps to at most one reviewed kit. */
+  var KIT_ROLES = [
+    { id: 'web', label: 'Web / JavaScript', hint: 'Sites, apps and TypeScript', kitId: 'peabox.web' },
+    { id: 'python', label: 'Python / Data', hint: 'Scripts, notebooks and tests', kitId: 'peabox.python' },
+    { id: 'go', label: 'Go / Services', hint: 'APIs, containers and cloud', kitId: 'peabox.go' },
+    { id: 'rust', label: 'Rust / Systems', hint: 'Cargo, clippy and Rust', kitId: 'peabox.rust' },
+    { id: 'java', label: 'Java / Enterprise', hint: 'Maven, Gradle and Spring', kitId: 'peabox.java' },
+    { id: 'php', label: 'PHP / Web', hint: 'Composer, Pint and Laravel', kitId: 'peabox.php' },
+    { id: 'mobile', label: 'Mobile', hint: 'Flutter and React Native', kitId: 'peabox.mobile' },
+    { id: 'devops', label: 'DevOps / SRE', hint: 'Terraform, YAML and SSH', kitId: 'peabox.devops' },
+    { id: 'student', label: 'Student / Teacher', hint: 'Classroom and portable notes', kitId: 'peabox.education' }
+  ];
+
+  function kitRoles() {
+    return KIT_ROLES.map(function (role) {
+      return { id: role.id, label: role.label, hint: role.hint, kitId: role.kitId };
+    });
+  }
+
+  function suggestKitForRole(role) {
+    var id = cleanKitId(role);
+    for (var i = 0; i < KIT_ROLES.length; i++) {
+      if (KIT_ROLES[i].id === id) {
+        return {
+          id: KIT_ROLES[i].id,
+          label: KIT_ROLES[i].label,
+          hint: KIT_ROLES[i].hint,
+          kitId: KIT_ROLES[i].kitId
+        };
+      }
+    }
+    return null;
+  }
+
+  /** First-run kit picker state. Only a bounded status, kit id and timestamp
+   *  are persisted; onboarding never auto-applies a kit by itself. */
+  function sanitizeKitOnboarding(raw) {
+    var out = { status: 'unseen', suggestion: '', updatedAt: '' };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    var status = str(raw.status).trim().toLowerCase();
+    if (status === 'dismissed' || status === 'completed') out.status = status;
+    var suggestion = cleanKitId(raw.suggestion || raw.kitId);
+    if (/^[a-z0-9][a-z0-9._-]{1,63}$/.test(suggestion)) out.suggestion = suggestion;
+    var updated = str(raw.updatedAt);
+    if (/^\d{4}-\d{2}-\d{2}T/.test(updated)) out.updatedAt = updated.slice(0, 40);
+    return out;
+  }
+
   function sanitizeActiveKits(raw) {
     var out = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
@@ -2828,6 +2878,9 @@
     applyKitSettings: applyKitSettings,
     sanitizeKitActivation: sanitizeKitActivation,
     sanitizeActiveKits: sanitizeActiveKits,
+    sanitizeKitOnboarding: sanitizeKitOnboarding,
+    kitRoles: kitRoles,
+    suggestKitForRole: suggestKitForRole,
     restoreKitSettings: restoreKitSettings,
     serializeKitManifest: serializeKitManifest,
     KIT_SETTING_KEYS: KIT_SETTING_KEYS,

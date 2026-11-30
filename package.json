@@ -1,6 +1,6 @@
 {
   "name": "peabox-ide",
-  "version": "0.42.0",
+  "version": "0.45.0",
   "private": true,
   "description": "A fast, local-first desktop code editor with a lazy explorer, async search, Git integration, runtimes, terminals and crash recovery.",
   "main": "main.js",
@@ -32,7 +32,12 @@
     "audit": "npm audit --omit=dev",
     "demo:capture": "node tools/capture-demo.js",
     "plugin:init": "node tools/plugin-cli.js init",
-    "plugin:validate": "node tools/plugin-cli.js validate"
+    "plugin:validate": "node tools/plugin-cli.js validate",
+    "kit:validate": "node tools/kit-cli.js validate tests/fixture",
+    "kit:smoke": "node tools/kit-cli.js smoke",
+    "kit:check": "node tools/kit-cli.js check && node tools/kit-cli.js smoke",
+    "kit:pins": "node tools/kit-cli.js pins --write",
+    "kit:landing": "node tools/kit-cli.js landing"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
@@ -75,6 +80,7 @@
       "main/kit-export.js",
       "main/kit-install.js",
       "main/kit-catalog.js",
+      "main/kit-landing.js",
       "preload.js",
       "renderer.js",
       "renderer/**/*",

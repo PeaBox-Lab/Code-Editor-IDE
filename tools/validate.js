@@ -19,7 +19,8 @@ const REQUIRED = [
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
-  'main/kit-export.js', 'main/kit-install.js', 'main/kit-catalog.js', 'preload.js',
+  'main/kit-export.js', 'main/kit-install.js', 'main/kit-catalog.js',
+  'main/kit-landing.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -29,7 +30,10 @@ const REQUIRED = [
   'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/plugin-runtime.js',
   'renderer/lifecycle.js', 'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
   'locales/README.md', 'index.html', 'style.css', 'package.json',
-  'tools/plugin-cli.js', 'tests/fixture/.peabox/registry.json',
+  'tools/plugin-cli.js', 'tools/kit-cli.js',
+  'docs/kit-catalog-pins.json', 'docs/kit-reference-projects.json',
+  'docs/kits/index.md', 'docs/education/pilot-guide.md',
+  'tests/fixture/.peabox/registry.json',
   'tests/fixture/.peabox/kits/fixture/peabox-kit.json',
   '.github/workflows/ci.yml'
 ];
@@ -55,7 +59,8 @@ const SCRIPTS = [
   'main/terminal-support.js', 'main/release-channel.js', 'main/plugin-host.js',
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
-  'main/kit-export.js', 'main/kit-install.js', 'main/kit-catalog.js', 'preload.js',
+  'main/kit-export.js', 'main/kit-install.js', 'main/kit-catalog.js',
+  'main/kit-landing.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -64,7 +69,7 @@ const SCRIPTS = [
   'renderer/editor-tools.js', 'renderer/commands.js',
   'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/plugin-runtime.js',
   'renderer/lifecycle.js', 'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
-  'tools/validate.js', 'tools/plugin-cli.js', 'tools/postinstall.js',
+  'tools/validate.js', 'tools/plugin-cli.js', 'tools/kit-cli.js', 'tools/postinstall.js',
   'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
 ];
 for (const file of SCRIPTS) {
@@ -585,6 +590,14 @@ if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('
 if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/kit-catalog.js')) {
   problems.push('electron-builder files must include main/kit-catalog.js.');
 }
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('main/kit-landing.js')) {
+  problems.push('electron-builder files must include main/kit-landing.js.');
+}
+for (const script of ['kit:validate', 'kit:smoke', 'kit:check', 'kit:pins', 'kit:landing']) {
+  if (!pkg.scripts || !pkg.scripts[script]) {
+    problems.push('package.json must define the ' + script + ' script.');
+  }
+}
 if (!pkg.scripts || !pkg.scripts.postinstall) {
   problems.push('package.json needs a postinstall script for electron-builder install-app-deps.');
 }
@@ -894,6 +907,34 @@ for (const token of [
     problems.push('main/kit-catalog.js is missing catalog token: ' + token);
   }
 }
+const sharedKitSource = read('shared.js');
+for (const token of [
+  'kitOnboarding:', 'sanitizeKitOnboarding', 'kitRoles', 'suggestKitForRole'
+]) {
+  if (!sharedKitSource.includes(token)) {
+    problems.push('shared.js is missing onboarding token: ' + token);
+  }
+}
+if (!main.includes('testMode: TEST_MODE')) {
+  problems.push('main.js must report testMode so onboarding can stay non-blocking in E2E.');
+}
+const kitLandingSource = read('main/kit-landing.js');
+for (const token of ['LANDING_VERSION', 'seoTitle', 'metaDescription', 'keywords', 'sha256']) {
+  if (!kitLandingSource.includes(token)) {
+    problems.push('main/kit-landing.js is missing landing token: ' + token);
+  }
+}
+const kitCliSource = read('tools/kit-cli.js');
+for (const token of [
+  'validateManifestFile', 'checkCatalog', 'smoke', 'restoreKitSettings', 'kit:check'
+]) {
+  if (!kitCliSource.includes(token)) {
+    problems.push('tools/kit-cli.js is missing quality gate token: ' + token);
+  }
+}
+for (const doc of ['docs/kits/index.md', 'docs/education/pilot-guide.md']) {
+  if (!read(doc).includes('PeaBox')) problems.push(doc + ' must describe the offline kit workflow.');
+}
 if (!mainContracts.includes("KIT_EXPORT_CHANNEL = 'kit:exportFile'")) {
   problems.push('main/kit-export.js must own the kit:exportFile channel.');
 }
@@ -921,11 +962,15 @@ if (!main.includes('kitInstall.registerKitInstallIpc(')) {
 }
 const commandsSource = read('renderer/commands.js');
 if (!commandsSource.includes("id: 'kits.browse'") || !commandsSource.includes("id: 'kits.task'") ||
-    !commandsSource.includes("id: 'kits.install'") || !commandsSource.includes("id: 'kits.catalog'")) {
-  problems.push('renderer/commands.js must list the kit browser, task, install and catalog commands.');
+    !commandsSource.includes("id: 'kits.install'") || !commandsSource.includes("id: 'kits.catalog'") ||
+    !commandsSource.includes("id: 'kits.onboarding'")) {
+  problems.push('renderer/commands.js must list the kit browser, task, install, catalog and onboarding commands.');
 }
 if (!lifecycleSource.includes('async function openKitBrowser()') ||
     !lifecycleSource.includes('async function openKitCatalog()') ||
+    !lifecycleSource.includes('async function openKitOnboarding(') ||
+    !lifecycleSource.includes('async function maybeOfferKitOnboarding(') ||
+    !lifecycleSource.includes('recordKitOnboarding(') ||
     !lifecycleSource.includes('function switchKit(') ||
     !lifecycleSource.includes('function restoreActiveKit(') ||
     !lifecycleSource.includes('async function installKitFlow(') ||

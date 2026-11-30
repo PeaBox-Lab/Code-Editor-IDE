@@ -551,6 +551,7 @@ ipcMain.handle('app:info', () => ({
   portableDir: portable.active ? portable.dir : '',
   portableRequested: requestedPortable.active,
   portableFallback: portable.fallback,
+  testMode: TEST_MODE,
   terminal: terminalSupport.status(),
   release: releaseChannel.info(PKG.version, process.env, process.platform, process.arch),
   cli: cliTarget()

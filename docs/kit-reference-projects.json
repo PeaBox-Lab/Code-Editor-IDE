@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "peabox.web",
+      "root": "tests/reference-projects/web",
+      "files": ["index.html", "src/app.ts"],
+      "settingsKeys": ["formatOnSave", "formatOnSaveLanguages", "tabSize"],
+      "snippets": ["reactfc"],
+      "tasks": ["web.test"]
+    },
+    {
+      "id": "peabox.python",
+      "root": "tests/reference-projects/python",
+      "files": ["src/app.py", "tests/test_app.py"],
+      "settingsKeys": ["formatOnSave", "formatOnSaveLanguages", "tabSize"],
+      "snippets": ["pytest"],
+      "tasks": ["python.test"]
+    },
+    {
+      "id": "peabox.go",
+      "root": "tests/reference-projects/go",
+      "files": ["cmd/main.go", "k8s/deploy.yaml"],
+      "settingsKeys": ["formatOnSave", "formatOnSaveLanguages", "tabSize"],
+      "snippets": ["gotest"],
+      "tasks": ["go.test"]
+    },
+    {
+      "id": "peabox.rust",
+      "root": "tests/reference-projects/rust",
+      "files": ["Cargo.toml", "src/main.rs"],
+      "settingsKeys": ["formatOnSave", "formatOnSaveLanguages", "tabSize"],
+      "snippets": ["rstest"],
+      "tasks": ["rust.test"]
+    },
+    {
+      "id": "peabox.java",
+      "root": "tests/reference-projects/java",
+      "files": ["pom.xml", "src/main/java/App.java"],
+      "settingsKeys": ["formatOnSave", "formatOnSaveLanguages", "tabSize"],
+      "snippets": ["springget"],
+      "tasks": ["java.test"]
+    },
+    {
+      "id": "peabox.php",
+      "root": "tests/reference-projects/php",
+      "files": ["composer.json", "app/routes.php"],
+      "settingsKeys": ["formatOnSave", "formatOnSaveLanguages", "tabSize"],
+      "snippets": ["phproute"],
+      "tasks": ["php.test"]
+    },
+    {
+      "id": "peabox.mobile",
+      "root": "tests/reference-projects/mobile",
+      "files": ["lib/main.dart", "src/App.tsx"],
+      "settingsKeys": ["formatOnSave", "formatOnSaveLanguages", "tabSize"],
+      "snippets": ["widget"],
+      "tasks": ["mobile.test"]
+    },
+    {
+      "id": "peabox.devops",
+      "root": "tests/reference-projects/devops",
+      "files": ["infra/main.tf", ".github/workflows/deploy.yml"],
+      "settingsKeys": ["formatOnSave", "formatOnSaveLanguages", "tabSize", "wordWrap"],
+      "snippets": ["ghaction"],
+      "tasks": ["devops.validate"]
+    },
+    {
+      "id": "peabox.education",
+      "root": "tests/reference-projects/education",
+      "files": ["notes/assignment.md", "portfolio/index.html"],
+      "settingsKeys": ["autoSave", "autoSaveDelay", "fontSize", "minimap", "wordWrap"],
+      "snippets": ["assignment"],
+      "tasks": ["education.preview"]
+    }
+  ]
+}

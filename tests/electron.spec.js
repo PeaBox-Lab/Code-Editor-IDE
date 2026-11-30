@@ -61,6 +61,7 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(appInfo.portableDir, '');
     assert.equal(typeof appInfo.portableRequested, 'boolean');
     assert.equal(typeof appInfo.portableFallback, 'string');
+    assert.equal(appInfo.testMode, true, 'E2E must suppress automatic onboarding');
 
     const localization = await win.evaluate(() => ({
       locale: document.documentElement.getAttribute('data-locale'),
@@ -151,6 +152,7 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.ok(firstParty.commandIds.includes('kits.browse'));
     assert.ok(firstParty.commandIds.includes('kits.task'));
     assert.ok(firstParty.commandIds.includes('kits.catalog'));
+    assert.ok(firstParty.commandIds.includes('kits.onboarding'));
 
     // Role kits are declarative: nine built-ins plus a workspace-local fixture.
     const kits = await win.evaluate(async () => {
@@ -201,6 +203,60 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.match(await win.textContent('#modalBody'), /unsigned/);
     await win.locator('#modalFooter button').first().click();
     await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+
+    // First-run onboarding is visible once, suggests one reviewed kit, and
+    // applies only after a second explicit confirmation. E2E suppresses the
+    // automatic prompt, so the command is invoked directly here.
+    const onboardingRoles = await win.evaluate(() => ({
+      roles: window.PeaBoxShared.kitRoles().map((role) => role.id),
+      suggestion: window.PeaBoxShared.suggestKitForRole('python').kitId,
+      status: window.PeaBoxRenderer.context.S.state.kitOnboarding.status
+    }));
+    assert.equal(onboardingRoles.roles.length, 9);
+    assert.equal(onboardingRoles.suggestion, 'peabox.python');
+    assert.equal(onboardingRoles.status, 'unseen');
+
+    await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.openKitOnboarding(); });
+    await win.waitForSelector('#modal:not(.hidden)');
+    assert.match(await win.textContent('#modalBody'), /What do you build/);
+    await win.locator('#modalBody div[data-role="python"]').click();
+    await win.waitForFunction(() => document.getElementById('modalTitle').textContent.includes('Recommended Kit'));
+    assert.match(await win.textContent('#modalBody'), /Python \/ Data/);
+    assert.match(await win.textContent('#modalBody'), /Task commands stay inert/);
+    await win.locator('#modalFooter button.primary').click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+
+    const onboarded = await win.evaluate(() => {
+      const ns = window.PeaBoxRenderer;
+      const active = ns.context.activeKit();
+      return {
+        status: ns.context.S.state.kitOnboarding.status,
+        suggestion: ns.context.S.state.kitOnboarding.suggestion,
+        active: active && active.kitId
+      };
+    });
+    assert.equal(onboarded.status, 'completed');
+    assert.equal(onboarded.suggestion, 'peabox.python');
+    assert.equal(onboarded.active, 'peabox.python');
+    await win.waitForTimeout(400);
+    const persistedOnboarding = await win.evaluate(() => window.api.app.loadState());
+    assert.equal(persistedOnboarding.kitOnboarding.status, 'completed');
+    await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.restoreActiveKit(); });
+
+    await win.evaluate(() => {
+      const S = window.PeaBoxRenderer.context.S;
+      S.state.kitOnboarding = { status: 'unseen', suggestion: '', updatedAt: '' };
+      window.PeaBoxRenderer.lifecycle.openKitOnboarding();
+    });
+    await win.waitForSelector('#modal:not(.hidden)');
+    await win.locator('#modalFooter button').first().click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+    const skipped = await win.evaluate(() => ({
+      status: window.PeaBoxRenderer.context.S.state.kitOnboarding.status,
+      active: window.PeaBoxRenderer.context.activeKit()
+    }));
+    assert.equal(skipped.status, 'dismissed');
+    assert.equal(skipped.active, null);
 
     await win.evaluate(() => { window.PeaBoxRenderer.lifecycle.openKitBrowser(); });
     await win.waitForSelector('#modal:not(.hidden)');
@@ -1304,7 +1360,7 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(phase2Probe.capUsd, 1.25);
 
     assert.deepEqual(pageErrors, [], 'renderer threw uncaught errors');
-    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task, kit switch/task/export/install/update/curated catalog, MCP permission/audit, reviewable agent checkpoints, local context/skills, multimodal and cost controls');
+    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task, kit switch/task/export/install/update/curated catalog/onboarding, MCP permission/audit, reviewable agent checkpoints, local context/skills, multimodal and cost controls');
   } finally {
     await app.close();
     try { fs.rmSync(createdPath, { force: true }); } catch { /* ignore */ }

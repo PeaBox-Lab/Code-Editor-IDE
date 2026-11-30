@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.42.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.45.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -26,7 +26,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 | 2 | 0.27–0.30 | Private Agentic IDE | Months 3–6 | Reviewable multi-file agent with MCP + checkpoints, fully local-capable |
 | 3 | 0.31–0.34 | Cross-Platform | Months 4–7 (parallel) | Windows/macOS/Linux portable builds, signed Windows release |
 | 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + sandboxed workers + signed static registry verification + first-party manifests |
-| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests, reversible switching, snippet/task use, local install/update/export, curated offline catalog; onboarding tracked later |
+| 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests, reversible switching, snippet/task use, local install/update/export, curated offline catalog, onboarding, quality gate and per-kit landing pages — CLOSED |
 | 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Remote workspaces, collaboration, enterprise controls |
 
 ---
@@ -247,7 +247,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 
 ---
 
-## Phase 5 — Kits for Every Developer (v0.39–0.45) · IN PROGRESS
+## Phase 5 — Kits for Every Developer (v0.39–0.45) · CLOSED
 
 **Goal:** tailored tooling for every kind of developer without bloating the core.
 
@@ -311,13 +311,40 @@ One-click kits bundle config + plugins + snippets + tasks:
 | DevOps / SRE | Shell/YAML/TOML, Terraform LSP, SSH profiles, log viewer |
 | Student / Teacher | Portfolio mode, Zen, classroom portable image, auto-save everywhere |
 
+### v0.43 — Role-based onboarding · SHIPPED
+
+- First-run asks "what do you build?" with nine role choices, then offers one
+  reviewed catalog kit. It is skippable, non-blocking and suppressed in E2E.
+- Applying a suggestion requires a separate confirmation. `activeKits` still
+  captures only the allowlisted baseline, and no task command runs on selection.
+- `kitOnboarding` state persists `unseen`, `dismissed` or `completed` with a
+  bounded suggestion id and timestamp; `Kits: Choose Your Role…` can reopen it.
+
+### v0.44 — Kit quality gate · SHIPPED
+
+- `tools/kit-cli.js` validates workspace manifests with the app parser, checks
+  catalog pins against `docs/kit-catalog-pins.json`, and runs per-kit reference
+  projects from `docs/kit-reference-projects.json`.
+- The smoke harness switches through every role kit with shared helpers and
+  verifies unrelated settings, profile snapshots and restore records survive.
+  `npm run kit:check` is part of the CI test matrix.
+
+### v0.45 — Phase 5 closeout · SHIPPED
+
+- Per-kit SEO pages and machine-readable landing snippets live in `docs/kits/`;
+  `main/kit-landing.js` derives them from reviewed manifests.
+- `docs/education/pilot-guide.md` covers a portable classroom image, first class,
+  safety, assessment and troubleshooting.
+- Validator contracts and E2E coverage include onboarding, catalog pins,
+  reference projects and reversible switching. Phase 5 closes at `v0.45.0`.
+
 - Kit manager UI: install/switch/update/export as a repo file — shipped in v0.39–0.41.
 - Curated offline catalog with maintainer security review — shipped in v0.42; hosted marketplace remains out of scope for the local-first core.
-- Role-based onboarding: first-run asks "what do you build?" and offers one kit, skippable.
+- Role-based onboarding — shipped in v0.43; skippable and confirmation-only.
 
-**Exit criteria:** each kit passes a reference-project smoke test · switching kits does not corrupt settings or workspace state.
+**Exit criteria:** each kit passes a reference-project smoke test · switching kits does not corrupt settings, profiles or workspace state — demonstrated by `npm run kit:smoke`, unit tests and E2E.
 
-**Marketing milestone:** per-kit landing snippets and SEO pages ("portable Python IDE", "portable Rust IDE", …); educator outreach and classroom pilots.
+**Marketing milestone:** per-kit landing snippets and SEO pages ("portable Python IDE", "portable Rust IDE", …) — shipped in `docs/kits/`; educator outreach and classroom pilots supported by `docs/education/pilot-guide.md`.
 
 ---
 
@@ -402,6 +429,6 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.34     release channels and package-manager templates (shipped)
 0.35     plugin SDK foundation (shipped)
 0.36–38  sandboxed worker plugins, registry, CLI and first-party migrations
-0.39–45  kits for every developer
+0.39–45  kits for every developer — shipped in v0.45.0
 0.46–1.0 teams, remote workspaces, collaboration, enterprise
 ```

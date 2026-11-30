@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "peabox.web",
+      "name": "Web / JS",
+      "version": "1.0.0",
+      "sha256": "b14cd50f3c36d27c51f422ec6b37025f852f190966019001d1bf40788c271cbd"
+    },
+    {
+      "id": "peabox.python",
+      "name": "Python / Data",
+      "version": "1.0.0",
+      "sha256": "08a7ada34a8185690043d3d85e94093c7bfb5e00a32cd4d53d580fca3afa333f"
+    },
+    {
+      "id": "peabox.go",
+      "name": "Go / Cloud",
+      "version": "1.0.0",
+      "sha256": "30251b6ec009da3430d2cee3095fe2669a931a865925b413862832ba9beaaf86"
+    },
+    {
+      "id": "peabox.rust",
+      "name": "Rust / Systems",
+      "version": "1.0.0",
+      "sha256": "dc22b51709fbf95ad5721da5b373a12c6ce66bb0cc75c7e73abb5f956d3ab7b9"
+    },
+    {
+      "id": "peabox.java",
+      "name": "Java / Enterprise",
+      "version": "1.0.0",
+      "sha256": "02b39dd778fa029c47d935a82daae39dae25b8bd85508f2a243185859ce5163c"
+    },
+    {
+      "id": "peabox.php",
+      "name": "PHP / Web",
+      "version": "1.0.0",
+      "sha256": "80b6bbc55118313fa09328c1976b10b1cfbf70f90a64c18a7d318b62b60cef3a"
+    },
+    {
+      "id": "peabox.mobile",
+      "name": "Mobile",
+      "version": "1.0.0",
+      "sha256": "de18fc3647a38575ad7a3834ae3725e523e1e605968699c33a9182e12cc89728"
+    },
+    {
+      "id": "peabox.devops",
+      "name": "DevOps / SRE",
+      "version": "1.0.0",
+      "sha256": "e74428d04c4eaaabe34f093cb99dfe9babf33d897b10001fb9c8b9336d8a4ccd"
+    },
+    {
+      "id": "peabox.education",
+      "name": "Student / Teacher",
+      "version": "1.0.0",
+      "sha256": "b6ae3cd5c0f5b82964186ca8de9903a6cab6f9e956f8ab17e1db968a72a57df7"
+    }
+  ]
+}
