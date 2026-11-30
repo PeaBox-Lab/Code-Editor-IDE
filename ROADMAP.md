@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.26.24 · **Updated:** 29 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.30.0 · **Updated:** 29 Nov 2026
 
 ## Product thesis
 
@@ -112,9 +112,9 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 
 ---
 
-## Phase 2 — Private Agentic IDE (v0.27–0.30)
+## Phase 2 — Private Agentic IDE (v0.27–0.30) · SHIPPED
 
-**Goal:** agentic multi-file work with the trust model the market is missing — every change visible, reversible, and local by default.
+**Goal:** agentic multi-file work with the trust model the market is missing — every change visible, reversible, and local by default. Delivered as one verified v0.30.0 release.
 
 ### v0.27 — MCP client
 - Stdio + streamable HTTP transports, 3–5 servers enabled by default.
@@ -274,10 +274,10 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.26.24  Thin boot lifecycle renderer module
 0.26     safety net and modularization
 0.26     modularization + expanded E2E + a11y
-0.27     MCP client
-0.28     reviewable agent + checkpoints
-0.29     local context index + skills
-0.30     multimodal + cost controls
+0.27     MCP client (shipped in 0.30.0)
+0.28     reviewable agent + checkpoints (shipped in 0.30.0)
+0.29     local context index + skills (shipped in 0.30.0)
+0.30     multimodal + cost controls (shipped)
 0.31–34  macOS, Linux, signing, updates
 0.35–38  plugin SDK + marketplace
 0.39–45  kits for every developer

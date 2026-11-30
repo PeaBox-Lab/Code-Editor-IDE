@@ -309,12 +309,16 @@ function persistNow() {
 /* ---------------- views ---------------- */
 
 function showView(view) {
-  const map = { explorer: 'explorerView', search: 'searchView', git: 'gitView', outline: 'outlineView' };
+  const map = {
+    explorer: 'explorerView', search: 'searchView', git: 'gitView',
+    outline: 'outlineView', agent: 'agentView'
+  };
   Object.values(map).forEach((id) => setHidden($(id), true));
   setHidden($(map[view] || 'explorerView'), false);
   $$('.activity[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   if (view === 'git') bridge().refreshGit();
   if (view === 'search') setTimeout(() => $('searchInput').focus(), 20);
+  if (view === 'agent' && win.PeaBoxRenderer.phase2) win.PeaBoxRenderer.phase2.refresh();
 }
 
 function toggleSidebar(force) {

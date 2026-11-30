@@ -378,6 +378,7 @@
     { id: 'view.search', label: 'Show Search', key: 'Ctrl+Shift+F' },
     { id: 'view.replace', label: 'Replace in Files', key: 'Ctrl+Shift+H' },
     { id: 'view.git', label: 'Show Source Control', key: 'Ctrl+Shift+G' },
+    { id: 'view.agent', label: 'Show Agent Tools', key: 'Ctrl+Shift+A' },
     { id: 'view.outline', label: 'Show Outline', key: 'Ctrl+Shift+U' },
     { id: 'view.stickyScroll', label: 'Toggle Sticky Scroll', key: 'Ctrl+Shift+S' },
     { id: 'view.sidebar', label: 'Toggle Sidebar', key: 'Ctrl+B' },
@@ -2197,8 +2198,139 @@
     return v.slice(0, 4) + '…' + v.slice(-4);
   }
 
+  /* ---- Phase 2: MCP, agent review, local context and cost helpers ---- */
+
+  function encodeMcpMessage(message) {
+    return JSON.stringify(message) + '\n';
+  }
+
+  function parseMcpMessages(raw) {
+    return String(raw || '').split(/\r?\n/).map(function (line) {
+      var text = line.trim();
+      if (!text) return null;
+      if (text.indexOf('data:') === 0) text = text.slice(5).trim();
+      if (text === '[DONE]') return null;
+      try { return JSON.parse(text); } catch { return null; }
+    }).filter(Boolean);
+  }
+
+  function unifiedDiff(filePath, before, after) {
+    var target = normalizePath(filePath || 'file');
+    var a = String(before === undefined || before === null ? '' : before).replace(/\r\n/g, '\n').split('\n');
+    var b = String(after === undefined || after === null ? '' : after).replace(/\r\n/g, '\n').split('\n');
+    var out = ['--- a/' + target, '+++ b/' + target];
+    if (a.length * b.length > 640000) {
+      out.push('@@ -1,' + a.length + ' +1,' + b.length + ' @@');
+      a.forEach(function (line) { out.push('-' + line); });
+      b.forEach(function (line) { out.push('+' + line); });
+      return out.join('\n') + '\n';
+    }
+    var dp = [];
+    var i, j;
+    for (i = 0; i <= a.length; i++) dp.push(new Array(b.length + 1).fill(0));
+    for (i = a.length - 1; i >= 0; i--) {
+      for (j = b.length - 1; j >= 0; j--) {
+        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    var lines = [];
+    i = 0; j = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { lines.push(' ' + a[i]); i++; j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) { lines.push('-' + a[i]); i++; }
+      else { lines.push('+' + b[j]); j++; }
+    }
+    while (i < a.length) { lines.push('-' + a[i]); i++; }
+    while (j < b.length) { lines.push('+' + b[j]); j++; }
+    out.push('@@ -1,' + a.length + ' +1,' + b.length + ' @@');
+    return out.concat(lines).join('\n') + '\n';
+  }
+
+  function parseSkillFile(raw) {
+    var body = String(raw || '');
+    var meta = {};
+    var match = body.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+    if (match) {
+      body = body.slice(match[0].length);
+      match[1].split(/\r?\n/).forEach(function (line) {
+        var at = line.indexOf(':');
+        if (at <= 0) return;
+        var key = line.slice(0, at).trim();
+        var value = line.slice(at + 1).trim().replace(/^["']|["']$/g, '');
+        meta[key] = value;
+      });
+    }
+    var name = meta.name || 'Untitled skill';
+    var id = String(meta.id || name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'skill';
+    return {
+      id: id,
+      name: String(name),
+      description: String(meta.description || ''),
+      tools: String(meta.tools || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean),
+      prompt: body.trim()
+    };
+  }
+
+  function estimateCost(providerId, model, text) {
+    var id = String(providerId || '').toLowerCase();
+    var name = String(model || '').toLowerCase();
+    var local = id === 'ollama' || id.indexOf('local') >= 0 || name.indexOf('local') >= 0;
+    var chars = String(text || '').length;
+    var tokens = Math.max(1, Math.ceil(chars / 4));
+    var rates = {
+      'gpt-4o-mini': [0.15, 0.60],
+      'gpt-4o': [2.50, 10.00],
+      'claude-3-5-sonnet': [3.00, 15.00],
+      'deepseek-chat': [0.27, 1.10]
+    };
+    var rate = rates[name] || [1.00, 3.00];
+    var cost = local ? 0 : (tokens / 1000000) * rate[0];
+    return { provider: String(providerId || ''), model: String(model || ''), tokens: tokens, costUsd: Math.round(cost * 1000000) / 1000000, local: local };
+  }
+
+  function sanitizeMcpServers(value) {
+    var list = Array.isArray(value) ? value : [];
+    return list.slice(0, 20).map(function (entry) {
+      if (!entry || typeof entry !== 'object') return null;
+      var id = String(entry.id || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+      if (!id) return null;
+      var transport = entry.transport === 'http' ? 'http' : 'stdio';
+      var server = {
+        id: id,
+        label: String(entry.label || id).slice(0, 120),
+        transport: transport,
+        enabled: !!entry.enabled,
+        builtin: !!entry.builtin
+      };
+      if (transport === 'http') {
+        var url = String(entry.url || '');
+        if (!/^https?:\/\//i.test(url)) return null;
+        server.url = url.slice(0, 2048);
+      } else {
+        var command = String(entry.command || '').slice(0, 512);
+        if (!command) return null;
+        server.command = command;
+        server.args = Array.isArray(entry.args) ? entry.args.slice(0, 40).map(function (a) { return String(a).slice(0, 512); }) : [];
+      }
+      return server;
+    }).filter(Boolean);
+  }
+
+  function summarizeMcpArgs(args) {
+    var text;
+    try { text = JSON.stringify(args === undefined ? null : args); } catch { text = String(args); }
+    return String(text || '').slice(0, 1200);
+  }
+
   return {
     DEFAULT_EXCLUDES: DEFAULT_EXCLUDES,
+    encodeMcpMessage: encodeMcpMessage,
+    parseMcpMessages: parseMcpMessages,
+    unifiedDiff: unifiedDiff,
+    parseSkillFile: parseSkillFile,
+    estimateCost: estimateCost,
+    sanitizeMcpServers: sanitizeMcpServers,
+    summarizeMcpArgs: summarizeMcpArgs,
     LANGUAGES: LANGUAGES,
     str: str,
     basename: basename,

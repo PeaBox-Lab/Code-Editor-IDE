@@ -213,6 +213,7 @@ function showPanel(panelName) {
   setHidden($('problemsPane'), S.panel !== 'problemsPane');
   setHidden($('debugPane'), S.panel !== 'debugPane');
   setHidden($('notesPane'), S.panel !== 'notesPane');
+  setHidden($('auditPane'), S.panel !== 'auditPane');
   updateRunInput();
   if (S.panel === 'terminalPane' && S.activeTerminal) setTimeout(() => fitTerminal(S.activeTerminal), 30);
 }

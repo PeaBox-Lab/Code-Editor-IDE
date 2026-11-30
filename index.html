@@ -84,6 +84,7 @@
       <button data-view="explorer" class="activity active" title="Explorer (Ctrl+Shift+E)" aria-label="Explorer"><svg class="icon"><use href="#i-file"></use></svg></button>
       <button data-view="search" class="activity" title="Search (Ctrl+Shift+F)" aria-label="Search"><svg class="icon"><use href="#i-search"></use></svg></button>
       <button data-view="git" class="activity" title="Source Control (Ctrl+Shift+G)" aria-label="Source Control"><svg class="icon"><use href="#i-branch"></use></svg></button>
+      <button data-view="agent" class="activity" title="Agent Tools (Ctrl+Shift+A)" aria-label="Agent Tools"><svg class="icon"><use href="#i-settings"></use></svg></button>
       <div class="activity-spacer"></div>
       <button id="settingsBtn" class="activity" title="Settings (Ctrl+,)" aria-label="Settings"><svg class="icon"><use href="#i-settings"></use></svg></button>
       <button id="outlineBtn" class="activity" title="Outline (Ctrl+Shift+O)" aria-label="Outline"><svg class="icon"><use href="#i-list"></use></svg></button>
@@ -167,6 +168,56 @@
           <button id="gitStashPop" class="small-btn">Pop</button>
         </div>
       </section>
+
+      <section id="agentView" class="view hidden">
+        <div class="view-head">
+          <span>AGENT TOOLS</span>
+          <div class="head-actions">
+            <button id="phase2AuditBtn" class="mini-btn" title="Open MCP audit"><svg class="icon"><use href="#i-output"></use></svg></button>
+          </div>
+        </div>
+        <div class="phase2-scroll">
+          <div class="phase2-section">
+            <div class="phase2-title">Agent plan</div>
+            <textarea id="phase2Goal" class="phase2-goal" placeholder="Describe the change to review…" spellcheck="false"></textarea>
+            <div class="phase2-actions">
+              <button id="phase2PlanBtn" class="small-btn">Plan</button>
+              <button id="phase2ProposeBtn" class="small-btn primary">Propose diff</button>
+            </div>
+            <div id="phase2Checkpoints" class="phase2-list"></div>
+          </div>
+          <div class="phase2-section">
+            <div class="phase2-title">Multimodal &amp; cost</div>
+            <div id="phase2CostStatus" class="phase2-list"></div>
+            <div class="phase2-actions">
+              <button id="phase2CapBtn" class="small-btn">Set cap</button>
+              <button id="phase2ClearCost" class="small-btn">Reset</button>
+              <button id="phase2AttachBtn" class="small-btn">Attach image</button>
+              <button id="phase2ScreenshotBtn" class="small-btn">Capture</button>
+              <button id="phase2EstimateBtn" class="small-btn">Estimate</button>
+            </div>
+          </div>
+          <div class="phase2-section">
+            <div class="phase2-title">MCP servers</div>
+            <div id="phase2Servers" class="phase2-list"></div>
+            <div id="phase2Tools" class="phase2-tools"></div>
+            <div class="phase2-actions">
+              <button id="phase2Configure" class="small-btn">Configure servers</button>
+              <button id="phase2ClearAudit" class="small-btn">Clear audit</button>
+            </div>
+          </div>
+          <div class="phase2-section">
+            <div class="phase2-title">Local context &amp; skills</div>
+            <div id="phase2ContextBrief" class="phase2-list"></div>
+            <div class="phase2-actions">
+              <button id="phase2IndexBtn" class="small-btn">Index folder</button>
+              <button id="phase2SkillsBtn" class="small-btn">Find skills</button>
+              <button id="phase2ClearContext" class="small-btn">Delete index</button>
+            </div>
+          </div>
+          <div id="phase2Preview" class="phase2-preview"></div>
+        </div>
+      </section>
       <div id="sidebarResizer" class="resizer vertical" title="Drag to resize"></div>
     </aside>
 
@@ -216,6 +267,7 @@
             <button class="panel-tab" data-panel="problemsPane"><svg class="icon"><use href="#i-warning"></use></svg> PROBLEMS</button>
             <button class="panel-tab" data-panel="notesPane"><svg class="icon"><use href="#i-file"></use></svg> NOTES</button>
             <button class="panel-tab" data-panel="debugPane"><svg class="icon"><use href="#i-play"></use></svg> DEBUG</button>
+            <button class="panel-tab" data-panel="auditPane"><svg class="icon"><use href="#i-output"></use></svg> MCP AUDIT</button>
           </div>
           <div class="panel-actions">
             <button id="newTerminal" class="mini-btn" title="New terminal"><svg class="icon"><use href="#i-plus"></use></svg></button>
@@ -240,6 +292,10 @@
         </div>
         <div id="notesPane" class="panel-pane hidden">
           <textarea id="notesArea" class="notes-area" placeholder="Scratchpad notes for this workspace…"></textarea>
+        </div>
+        <div id="auditPane" class="panel-pane hidden">
+          <div class="debug-section-title">WHAT LEFT THE MACHINE</div>
+          <div id="auditList" class="audit-list muted small"></div>
         </div>
         <div id="debugPane" class="panel-pane hidden">
           <div id="debugToolbar" class="debug-toolbar">
@@ -332,6 +388,7 @@
   <script src="renderer/editor-tools.js"></script>
   <script src="renderer/commands.js"></script>
   <script src="renderer/shell-support.js"></script>
+  <script src="renderer/phase2.js"></script>
   <script src="renderer/lifecycle.js"></script>
   <script src="renderer.js"></script>
 </body>

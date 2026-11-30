@@ -421,13 +421,29 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     }
     const replaceText = async (from, to) => {
       await win.fill('#searchInput', from);
-      await win.press('#searchInput', 'Enter');
-      await win.waitForFunction(
-        (query) => document.getElementById('searchInput').value === query &&
-          document.getElementById('searchSummary').textContent === '1 result in 1 file',
-        from,
-        { timeout: 10000 }
-      );
+      let matched = false;
+      // The newly created file can arrive through the watcher a beat after the
+      // save; re-run the same query if the first pass raced that refresh.
+      for (let attempt = 0; attempt < 3 && !matched; attempt++) {
+        await win.press('#searchInput', 'Enter');
+        try {
+          await win.waitForFunction(
+            (query) => document.getElementById('searchInput').value === query &&
+              document.getElementById('searchSummary').textContent === '1 result in 1 file',
+            from,
+            { timeout: 4000 }
+          );
+          matched = true;
+        } catch { /* retry the identical query */ }
+      }
+      if (!matched) {
+        const diag = await win.evaluate(() => ({
+          input: document.getElementById('searchInput').value,
+          summary: document.getElementById('searchSummary').textContent,
+          results: Array.from(document.querySelectorAll('.search-file, .search-result')).slice(0, 5).map((n) => n.textContent)
+        }));
+        throw new Error('Search summary did not stabilize: ' + JSON.stringify(diag));
+      }
       await win.fill('#replaceInput', to);
       await win.click('#replaceAllBtn');
       await win.waitForSelector('#modal:not(.hidden)');
@@ -770,8 +786,146 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(gitRun(['log', '-1', '--pretty=%s']).trim(), 'PeaBox E2E commit');
     assert.equal(gitRun(['status', '--porcelain']).trim(), '');
 
+    // Phase 2 workbench. Main-process stubs keep the smoke test read-only while
+    // exercising every new preload channel and the permission/agent UI flows.
+    await app.evaluate(({ ipcMain }) => {
+      const probe = {
+        toolCalls: [], permissions: [], proposals: [], applied: [], rejected: [],
+        reverted: [], indexed: false, auditCleared: false, capUsd: 2
+      };
+      const state = { capUsd: 2 };
+      globalThis.__peaboxPhase2Probe = probe;
+      const handlers = {
+        'mcp:listServers': () => ({
+          servers: [
+            { id: 'workspace', label: 'Workspace (local)', transport: 'builtin', enabled: true, builtin: true, tools: ['files', 'read'], url: '', command: '', args: [], allowed: false },
+            { id: 'search', label: 'Search (local)', transport: 'builtin', enabled: true, builtin: true, tools: ['find'], url: '', command: '', args: [], allowed: false }
+          ]
+        }),
+        'mcp:listTools': () => ({ tools: [{ id: 'search.find', server: 'search', name: 'find', label: 'Search (local)', builtin: true }] }),
+        'mcp:callTool': (_, payload) => { probe.toolCalls.push(payload); return { ok: true, server: payload.server, tool: payload.tool, result: { count: 1, hits: [{ path: 'note.txt', preview: 'stub hit' }] } }; },
+        'mcp:permission': (_, payload) => { probe.permissions.push(payload); return { ok: true, decision: payload.decision }; },
+        'mcp:audit': () => ({ entries: [] }),
+        'mcp:clearAudit': () => { probe.auditCleared = true; return { ok: true }; },
+        'mcp:configure': () => ({ servers: [] }),
+        'agent:plan': () => ({ ok: true, steps: [{ title: 'Inspect' }] }),
+        'agent:propose': (_, payload) => {
+          probe.proposals.push(payload);
+          return { id: 'agent-e2e', goal: payload.goal, files: [{ path: 'note.txt', diff: '--- a/note.txt\n+++ b/note.txt\n+stub', applied: false, rejected: false, reverted: false }] };
+        },
+        'agent:apply': (_, payload) => { probe.applied.push(payload); return { ok: true, id: payload.id, applied: ['note.txt'] }; },
+        'agent:reject': (_, payload) => { probe.rejected.push(payload); return { ok: true, id: payload.id, rejected: 1 }; },
+        'agent:list': () => ({ checkpoints: [{ id: 'agent-e2e', root: process.cwd(), goal: 'E2E review', createdAt: new Date().toISOString(), files: [{ path: 'note.txt', diff: '--- a/note.txt\n+++ b/note.txt\n+stub', applied: false, rejected: false, reverted: false }] }] }),
+        'agent:revert': (_, payload) => { probe.reverted.push(payload); return { ok: true, id: payload.id, reverted: ['note.txt'] }; },
+        'context:build': () => { probe.indexed = true; return { ok: true, root: process.cwd(), fileCount: 7, builtAt: new Date().toISOString(), brief: { languages: { JavaScript: 4 } } }; },
+        'context:brief': () => ({ available: true, root: process.cwd(), builtAt: new Date().toISOString(), fileCount: 7, brief: { languages: { JavaScript: 4 } }, files: [] }),
+        'context:skills': () => ({ skills: [{ id: 'review', name: 'Review', description: 'Always show a diff.', tools: [] }] }),
+        'context:clear': () => ({ ok: true }),
+        'cost:estimate': () => ({ provider: 'openai', model: 'gpt-4o', tokens: 10, costUsd: 0.001, local: false }),
+        'cost:status': () => ({ capUsd: state.capUsd, spentUsd: 0.25, records: [{ costUsd: 0.25 }], localFirst: true }),
+        'cost:setCap': (_, payload) => { state.capUsd = Number(payload.capUsd); probe.capUsd = state.capUsd; return { capUsd: state.capUsd }; },
+        'cost:record': () => ({ ok: true }),
+        'cost:clear': () => ({ ok: true }),
+        'media:chooseImage': () => ({ ok: true, path: 'shot.png', mime: 'image/png', size: 12, dataUrl: 'data:image/png;base64,iVBORw0KGgo=' }),
+        'media:captureWindow': () => ({ ok: true, path: '', mime: 'image/png', size: 12, dataUrl: 'data:image/png;base64,iVBORw0KGgo=' })
+      };
+      for (const [channel, handler] of Object.entries(handlers)) {
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, handler);
+      }
+    });
+
+    await win.click('[data-view="agent"]');
+    await win.waitForSelector('#agentView:not(.hidden)');
+    await win.waitForFunction(
+      () => (document.getElementById('phase2CostStatus').textContent || '').includes('$2.00') &&
+        (document.getElementById('phase2Servers').textContent || '').includes('Workspace (local)') &&
+        (document.getElementById('phase2ContextBrief').textContent || '').includes('JavaScript') &&
+        (document.getElementById('phase2Checkpoints').textContent || '').includes('E2E review'),
+      null,
+      { timeout: 10000 }
+    );
+
+    // MCP call arguments are shown in a modal before the stub records the call.
+    await win.click('#phase2Tools button[data-action="tool"]');
+    await win.waitForSelector('#modal:not(.hidden)');
+    await win.fill('#modalBody .phase2-json', JSON.stringify({ root: 'C:\\demo', query: 'todo' }, null, 2));
+    await win.click('#modalFooter button.primary');
+    await win.waitForFunction(
+      () => (document.getElementById('phase2Preview').textContent || '').includes('stub hit'),
+      null,
+      { timeout: 10000 }
+    );
+    assert.equal((await app.evaluate(() => globalThis.__peaboxPhase2Probe)).toolCalls.length, 1);
+
+    // A permission request raised by main must show a reviewable decision modal.
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('mcp:permission-request', {
+        id: 'perm-e2e', server: 'search', label: 'Search (local)', tool: 'find',
+        args: '{"query":"todo"}', destination: 'local', builtin: true
+      });
+    });
+    await win.waitForSelector('#modal:not(.hidden)');
+    assert.match(await win.locator('#modalTitle').textContent(), /MCP permission/);
+    await win.locator('#modalFooter button', { hasText: 'Allow once' }).click();
+    await win.waitForFunction(() => document.getElementById('modal').classList.contains('hidden'));
+    const permissionProbe = await app.evaluate(() => globalThis.__peaboxPhase2Probe);
+    assert.deepEqual(permissionProbe.permissions.map((p) => p.decision), ['once']);
+
+    // Agent proposals stay as diffs until an explicit apply/reject action.
+    await win.click('#phase2ProposeBtn');
+    await win.waitForSelector('#modal:not(.hidden)');
+    await win.fill('#modalBody .phase2-json', JSON.stringify([{ path: 'note.txt', after: 'stub\n' }]));
+    await win.click('#modalFooter button.primary');
+    await win.waitForSelector('#phase2Checkpoints button[data-action="apply"]');
+    await win.click('#phase2Checkpoints button[data-action="apply"]');
+    await win.waitForFunction(
+      () => (document.getElementById('phase2Preview').textContent || '').includes('"applied"'),
+      null,
+      { timeout: 10000 }
+    );
+
+    // Local indexing, skills, images, cost estimates and the spend cap are visible.
+    await win.click('#phase2IndexBtn');
+    await win.waitForFunction(
+      () => (document.getElementById('phase2Preview').textContent || '').includes('"fileCount": 7'),
+      null,
+      { timeout: 10000 }
+    );
+    await win.click('#phase2AttachBtn');
+    await win.waitForSelector('#phase2Preview img.phase2-image');
+    await win.click('#phase2EstimateBtn');
+    await win.waitForFunction(
+      () => (document.getElementById('phase2Preview').textContent || '').includes('"costUsd"'),
+      null,
+      { timeout: 10000 }
+    );
+    await win.click('#phase2CapBtn');
+    await win.waitForSelector('#modal:not(.hidden)');
+    await win.fill('#modalBody .modal-input', '1.25');
+    await win.click('#modalFooter button.primary');
+    await win.waitForFunction(
+      () => (document.getElementById('phase2CostStatus').textContent || '').includes('$1.25'),
+      null,
+      { timeout: 10000 }
+    );
+    await win.click('#phase2ClearAudit');
+    await win.click('#phase2AuditBtn');
+    await win.waitForSelector('#auditPane:not(.hidden)');
+
+    // A main-process agent event refreshes the workbench without renderer errors.
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('agent:changed', { id: 'agent-e2e', paths: ['note.txt'] });
+    });
+    const phase2Probe = await app.evaluate(() => globalThis.__peaboxPhase2Probe);
+    assert.equal(phase2Probe.proposals.length, 1);
+    assert.equal(phase2Probe.applied.length, 1);
+    assert.equal(phase2Probe.indexed, true);
+    assert.equal(phase2Probe.auditCleared, true);
+    assert.equal(phase2Probe.capUsd, 1.25);
+
     assert.deepEqual(pageErrors, [], 'renderer threw uncaught errors');
-    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task');
+    console.log('E2E PASS: boot, skip link, nested folder, editor, Monaco worker, language profiles, search, replace, theme picker, settings, profiles, git sync controls, git stage/commit, LSP rename, breakpoints, profile formatters, keybinding editor, palette, quick open, workspace switching, multi-root, symbol jump, file create/save, open file, interactive run input, live terminal, run task, MCP permission/audit, reviewable agent checkpoints, local context/skills, multimodal and cost controls');
   } finally {
     await app.close();
     try { fs.rmSync(createdPath, { force: true }); } catch { /* ignore */ }

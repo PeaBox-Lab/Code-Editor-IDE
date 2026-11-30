@@ -7,6 +7,38 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.30.0] — 2026-11-29
+
+**Full Phase 2 — Private Agentic IDE.** Delivered as one verified release.
+
+### Added
+
+- MCP client with four built-in local servers (`workspace`, `search`, `git`,
+  `docs`), optional stdio and streamable-HTTP servers, explicit `once`/`server`/
+  `deny` permission prompts, a persisted allow-list, and a redacted **What left
+  the machine** audit panel that is inspectable and clearable.
+- Reviewable agent workbench: plan, propose unified diffs, apply or reject per
+  file, show diffs, and revert checkpoints. Every agent write uses the atomic
+  file-write path and emits a renderer refresh event.
+- Opt-in local context index stored beside portable data, repository-aware
+  briefs, `.peabox/skills/*.md` playbook parsing and a fully deletable index.
+- Native image attach and window capture, per-request token/cost estimates, a
+  live cost meter and an enforced USD spend cap checked before every provider
+  request. Local/Ollama requests are priced at zero and stay first-class.
+- `renderer/phase2.js`, five main-process services, Phase 2 preload channels,
+  unit tests for all helpers/services and an E2E flow covering permission,
+  audit, checkpoints, context, multimodal and cost UI.
+
+### Changed
+
+- Added the Agent Tools sidebar view (`Ctrl+Shift+A`), MCP Audit panel, command
+  palette commands and menu entries while preserving the existing lifecycle and
+  thin boot contract.
+- Static validation now enforces all Phase 2 modules, renderer load order,
+  exports, IPC channels, packaging whitelist and exact API surface.
+- Version bumped from 0.26.24 to 0.30.0; docs describe the precise MCP, agent,
+  local-context and provider data flows.
+
 ## [0.26.24] — 2026-11-29
 
 ### Added
@@ -594,6 +626,7 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.30.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.30.0
 [0.26.24]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.24
 [0.26.23]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.23
 [0.26.22]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.22

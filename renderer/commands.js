@@ -195,7 +195,11 @@ function commandList() {
     { id: 'lsp.wire', label: 'Language Servers: Wire to Current Editor', run: () => wireLspToEditor() },
     { id: 'ai.settings', label: 'AI: Open AI Settings', run: () => openAiSettings() },
     { id: 'ai.chat', label: 'AI: Chat', run: () => openAiChat() },
-    { id: 'docs.generate', label: 'Docs: Generate README (AI)', run: () => generateDocsFlow() }
+    { id: 'docs.generate', label: 'Docs: Generate README (AI)', run: () => generateDocsFlow() },
+    { id: 'phase2.open', label: 'Agent Tools: Open Workbench', run: () => win.PeaBoxRenderer.phase2.openWorkbench() },
+    { id: 'phase2.audit', label: 'Agent Tools: Show MCP Audit', run: () => win.PeaBoxRenderer.phase2.openAudit() },
+    { id: 'phase2.index', label: 'Agent Tools: Index Local Context', run: () => win.PeaBoxRenderer.phase2.indexFlow() },
+    { id: 'phase2.context', label: 'Agent Tools: Find Skills', run: () => win.PeaBoxRenderer.phase2.refreshContext() }
   ];
   return base.concat(S.pluginCommands || []);
 }

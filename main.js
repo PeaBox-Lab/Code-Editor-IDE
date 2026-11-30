@@ -33,6 +33,7 @@ let forceClose = false;
 let closePromptShown = false;
 let closeWatchdog = null;
 const terminals = new Map();
+let phase2Cost = null;
 let termSeq = 0;
 const watchers = new Map();
 const workspaceRoots = new Map();
@@ -392,6 +393,8 @@ function buildMenu() {
         { label: 'Explorer', accelerator: 'CmdOrCtrl+Shift+E', click: () => sendCommand('view.explorer') },
         { label: 'Search', accelerator: 'CmdOrCtrl+Shift+F', click: () => sendCommand('view.search') },
         { label: 'Source Control', accelerator: 'CmdOrCtrl+Shift+G', click: () => sendCommand('view.git') },
+        { label: 'Agent Tools', accelerator: 'CmdOrCtrl+Shift+A', click: () => sendCommand('view.agent') },
+        { label: 'MCP Audit', click: () => sendCommand('phase2.audit') },
         { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => sendCommand('view.sidebar') },
         { label: 'Toggle Panel', accelerator: 'CmdOrCtrl+J', click: () => sendCommand('view.panel') },
         { label: 'Terminal', accelerator: 'Ctrl+`', click: () => sendCommand('terminal.toggle') },
@@ -571,6 +574,27 @@ require('./main/settings-sync').registerSettingsSyncIpc({
   ipcMain, dialog, app, fs, path, PB, writeFileAtomic,
   getWindow: () => win,
   userDir, normKey, real, isDir, isFile, isInside, addAllowed, git, readState
+});
+
+/* Phase 2 services stay behind fixed renderer channels. Their dialog and path
+   authorization uses the same guards as ordinary workspace operations. */
+require('./main/mcp-client').registerMcpIpc({
+  ipcMain, fs, fsp, path, PB, writeFileAtomic, userDir, send,
+  registeredRoot, assertAllowed, git, spawn, httpSend
+});
+require('./main/agent').registerAgentIpc({
+  ipcMain, fs, fsp, path, PB, writeFileAtomic, userDir, send,
+  registeredRoot, assertAllowed
+});
+require('./main/local-context').registerContextIpc({
+  ipcMain, fs, fsp, path, crypto, PB, writeFileAtomic, userDir,
+  registeredRoot, assertAllowed
+});
+phase2Cost = require('./main/cost').registerCostIpc({
+  ipcMain, fs, path, PB, writeFileAtomic, userDir
+}).tracker;
+require('./main/multimodal').registerMediaIpc({
+  ipcMain, dialog, fs, path, addAllowed, getWindow: () => win
 });
 
 /* ---------------- IPC: workspace ---------------- */
@@ -1785,13 +1809,19 @@ async function aiRequest(opts) {
   const store = readAiKeyStore();
   const key = decryptSecret(store[providerId]);
   if (provider.needsKey && !key) throw new Error('No API key set for ' + provider.label + '.');
+  const model = (opts && opts.model) || provider.model;
+  const messages = (opts && opts.messages) || [];
+  const maxTokens = (opts && opts.maxTokens) || 1024;
+  if (phase2Cost) {
+    phase2Cost.enforce(providerId, model, JSON.stringify(messages) + '\n' + maxTokens);
+  }
   const req = PB.buildChatRequest({
     provider: provider,
     key: key,
-    model: (opts && opts.model) || provider.model,
+    model: model,
     endpoint: (opts && opts.endpoint) || provider.endpoint,
-    messages: (opts && opts.messages) || [],
-    maxTokens: (opts && opts.maxTokens) || 1024,
+    messages: messages,
+    maxTokens: maxTokens,
     temperature: typeof (opts && opts.temperature) === 'number' ? opts.temperature : 0.2
   });
   let result;

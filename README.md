@@ -1,4 +1,4 @@
-# PeaBox IDE v0.26.24
+# PeaBox IDE v0.30.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -10,11 +10,16 @@ assembled from extensions. The portable build keeps its data in a
 cannot install software.
 
 > **Where the data goes:** editing, search, Git, terminal, run and debugging are
-> local. When you explicitly use an AI feature (chat, inline completion, file or
-> scaffold generation, README generation), the prompt, selected file content or
-> project context you provide is sent to the provider you configured. Keys are
+> local. MCP tools ask permission before they run, and the **MCP Audit** panel is
+> the inspectable record of what left the machine; keys and tokens are redacted.
+> The agent only writes files you explicitly apply, as a reviewable diff with a
+> rollback checkpoint. Local context indexing is opt-in and deletable. When you
+> explicitly use an AI feature (chat, inline completion, file or scaffold
+> generation, README generation, screenshots), the prompt, selected file content
+> or project context you provide is sent to the provider you configured. Keys are
 > encrypted with Electron `safeStorage` where available. Choose **Ollama** to keep
-> AI entirely on your machine. No telemetry is collected.
+> AI entirely on your machine, and set a spend cap for paid providers. No
+> telemetry is collected.
 
 ## Highlights
 
@@ -57,6 +62,12 @@ cannot install software.
   OpenRouter, HuggingFace, Azure Foundry and local Ollama. Inline completions,
   chat, file creation, project scaffolding, current-file editing and README
   generation. Writes always require confirmation.
+- **Private agentic workbench** (`Ctrl+Shift+A`) — plan → propose unified diff →
+  apply/reject per file → revert a checkpoint. Four local MCP servers ship
+  enabled; optional stdio/HTTP servers need explicit permission. The MCP audit
+  pane records every destination and redacts secrets. An opt-in local index,
+  `.peabox/skills/*.md` playbooks, screenshot attach, a live cost meter and a
+  an enforced USD spend cap complete the loop.
 - **Special viewers** — Markdown preview, image preview, hex view for binaries
   and a chunked viewer for files over 5 MB.
 - **Session & recovery** — restores workspace, tabs, cursor and scroll position;
@@ -98,6 +109,7 @@ npm start
 | Close editor | `Ctrl+W` |
 | Sidebar / panel / terminal | `Ctrl+B` / `Ctrl+J` / ``Ctrl+` `` |
 | Explorer / Search / Git | `Ctrl+Shift+E` / `F` / `G` |
+| Agent Tools workbench | `Ctrl+Shift+A` |
 | Replace in files | `Ctrl+Shift+H` |
 | Find / Replace / Go to line | `Ctrl+F` / `Ctrl+H` / `Ctrl+G` |
 | Font size up / down / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |

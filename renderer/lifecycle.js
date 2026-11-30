@@ -120,6 +120,8 @@ const {
   hideContextMenu, showContextMenu, reloadEntry, onFileChanged,
   checkExternalChangesOnFocus, updateEncodingStatus, handleCloseRequest
 } = RendererShellSupport;
+const RendererPhase2 = window.PeaBoxRenderer && window.PeaBoxRenderer.phase2;
+if (!RendererPhase2) throw new Error('PeaBox Phase 2 module is missing.');
 
 window.PeaBoxRenderer.host = {
   showModal, showView, reloadEntry, refreshExplorer, openFile, maybeRefreshGit,
@@ -184,6 +186,9 @@ function handleMenuCommand(payload) {
     'view.wordWrap': () => toggleWordWrap(),
     'view.stickyScroll': () => toggleStickyScroll(),
     'view.git': () => showView('git'),
+    'view.agent': () => showView('agent'),
+    'phase2.open': () => RendererPhase2.openWorkbench(),
+    'phase2.audit': () => RendererPhase2.openAudit(),
     'view.sidebar': () => toggleSidebar(),
     'view.panel': () => togglePanel(),
     'view.output': () => showPanel('outputPane'),
@@ -898,6 +903,7 @@ async function boot() {
   bindResizers();
   bindPalette();
   bindSubscriptions();
+  RendererPhase2.init();
   initPluginApi();
 
   const info = await api.app.info().catch(() => null);

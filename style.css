@@ -762,6 +762,31 @@ button.primary:hover { filter: brightness(1.08); }
 .hex-view { font: 12px/1.4 Consolas, monospace; white-space: pre; overflow: auto; max-height: 60vh; }
 .binary-preview img { display: block; margin: 0 auto; }
 
+/* Phase 2 agent workbench */
+.phase2-scroll { flex: 1; overflow: auto; padding: 8px 10px 14px; }
+.phase2-section { padding: 8px 0 12px; border-bottom: 1px solid var(--border); }
+.phase2-section:last-of-type { border-bottom: 0; }
+.phase2-title { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.phase2-goal { width: 100%; min-height: 52px; resize: vertical; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-size: 12px; padding: 7px 8px; outline: none; }
+.phase2-goal:focus { border-color: var(--accent); }
+.phase2-actions, .phase2-card-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.phase2-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 11px; }
+.phase2-row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.phase2-key { color: var(--faint); }
+.phase2-value { color: var(--text); text-align: right; word-break: break-word; }
+.phase2-card { padding: 7px 8px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 6px; }
+.phase2-card-title { font-size: 11px; font-weight: 600; color: var(--text); }
+.phase2-card-detail { font-size: 10px; color: var(--faint); line-height: 1.4; word-break: break-word; }
+.phase2-tools { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.phase2-preview { padding: 8px 0; }
+.phase2-preview-text { max-height: 40vh; overflow: auto; white-space: pre-wrap; word-break: break-word; background: var(--bg-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 11px/1.45 Consolas, monospace; color: var(--text); }
+.phase2-image { display: block; max-width: 100%; max-height: 180px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; }
+.phase2-json { min-height: 240px; font-family: Consolas, monospace; }
+.audit-list { flex: 1; overflow: auto; padding: 8px 10px; }
+.audit-row { display: grid; grid-template-columns: 150px 110px 1fr; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.audit-time { color: var(--faint); }
+.audit-kind { color: var(--accent); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;

@@ -153,6 +153,45 @@ contextBridge.exposeInMainWorld('api', {
     createFolder: (payload) => invoke('ai:createFolder', payload)
   },
 
+  mcp: {
+    listServers: () => invoke('mcp:listServers'),
+    listTools: () => invoke('mcp:listTools'),
+    callTool: (payload) => invoke('mcp:callTool', payload),
+    respondPermission: (payload) => invoke('mcp:permission', payload),
+    audit: () => invoke('mcp:audit'),
+    clearAudit: () => invoke('mcp:clearAudit'),
+    configure: (payload) => invoke('mcp:configure', payload)
+  },
+
+  agent: {
+    plan: (payload) => invoke('agent:plan', payload),
+    propose: (payload) => invoke('agent:propose', payload),
+    apply: (payload) => invoke('agent:apply', payload),
+    reject: (payload) => invoke('agent:reject', payload),
+    list: () => invoke('agent:list'),
+    revert: (payload) => invoke('agent:revert', payload)
+  },
+
+  context: {
+    build: (payload) => invoke('context:build', payload),
+    brief: (payload) => invoke('context:brief', payload),
+    skills: (payload) => invoke('context:skills', payload),
+    clear: (payload) => invoke('context:clear', payload)
+  },
+
+  cost: {
+    estimate: (payload) => invoke('cost:estimate', payload),
+    status: () => invoke('cost:status'),
+    setCap: (payload) => invoke('cost:setCap', payload),
+    record: (payload) => invoke('cost:record', payload),
+    clear: () => invoke('cost:clear')
+  },
+
+  media: {
+    chooseImage: () => invoke('media:chooseImage'),
+    captureWindow: () => invoke('media:captureWindow')
+  },
+
   recovery: {
     list: () => invoke('recovery:list'),
     read: (file) => invoke('recovery:read', file),
@@ -175,6 +214,8 @@ contextBridge.exposeInMainWorld('api', {
     terminalExit: (cb) => subscribe('terminal:exit', cb),
     lspDiagnostics: (cb) => subscribe('lsp:diagnostics', cb),
     dapEvent: (cb) => subscribe('dap:event', cb),
+    mcpPermission: (cb) => subscribe('mcp:permission-request', cb),
+    agentChanged: (cb) => subscribe('agent:changed', cb),
     closeRequest: (cb) => subscribe('app:close-request', cb)
   }
 });

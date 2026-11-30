@@ -14,16 +14,16 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const exists = (p) => fs.existsSync(path.join(root, p));
 
 const REQUIRED = [
-  'main.js', 'main/settings-sync.js', 'preload.js', 'renderer/dom.js',
-  'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
+  'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
+  'main/local-context.js', 'main/cost.js', 'main/multimodal.js', 'preload.js',
+  'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
   'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
   'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer/lifecycle.js', 'renderer.js',
-  'shared.js', 'index.html',
-  'style.css', 'package.json',
+  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
+  'renderer.js', 'shared.js', 'index.html', 'style.css', 'package.json',
   '.github/workflows/ci.yml'
 ];
 
@@ -39,15 +39,16 @@ for (const doc of [
 }
 
 const SCRIPTS = [
-  'main.js', 'main/settings-sync.js', 'preload.js', 'renderer/dom.js',
-  'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
+  'main.js', 'main/settings-sync.js', 'main/mcp-client.js', 'main/agent.js',
+  'main/local-context.js', 'main/cost.js', 'main/multimodal.js', 'preload.js',
+  'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
   'renderer/core.js', 'renderer/workspace.js', 'renderer/explorer.js',
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
   'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer/lifecycle.js', 'renderer.js',
-  'shared.js', 'tools/validate.js', 'tools/postinstall.js',
+  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
+  'renderer.js', 'shared.js', 'tools/validate.js', 'tools/postinstall.js',
   'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
 ];
 for (const file of SCRIPTS) {
@@ -70,13 +71,18 @@ const RENDERER_MODULES = [
   'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
   'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
   'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer/lifecycle.js', 'renderer.js'
+  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
+  'renderer.js'
 ];
 const renderer = RENDERER_MODULES.map(read).join('\n');
 const preload = read('preload.js');
 const main = read('main.js');
 const mainSettingsSync = read('main/settings-sync.js');
-const mainContracts = main + '\n' + mainSettingsSync;
+const phase2Modules = [
+  read('main/mcp-client.js'), read('main/agent.js'), read('main/local-context.js'),
+  read('main/cost.js'), read('main/multimodal.js')
+];
+const mainContracts = main + '\n' + mainSettingsSync + '\n' + phase2Modules.join('\n');
 const pkg = JSON.parse(read('package.json'));
 
 const scriptOrder = [
@@ -86,10 +92,11 @@ const scriptOrder = [
   'renderer/debug.js', 'renderer/core.js', 'renderer/workspace.js',
   'renderer/explorer.js', 'renderer/tabs.js', 'renderer/settings.js',
   'renderer/runtime.js', 'renderer/editor-tools.js', 'renderer/commands.js',
-  'renderer/shell-support.js', 'renderer/lifecycle.js', 'renderer.js'
+  'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
+  'renderer.js'
 ].map((file) => html.indexOf('src="' + file + '"'));
 if (!scriptOrder.every((index, i) => index >= 0 && (i === 0 || index > scriptOrder[i - 1]))) {
-  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, shell-support, lifecycle, then renderer.js.');
+  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, shell-support, phase2, lifecycle, then renderer.js.');
 }
 
 const hostMatch = read('renderer/lifecycle.js').match(/window\.PeaBoxRenderer\.host\s*=\s*\{([\s\S]*?)\};/);
@@ -342,6 +349,20 @@ else {
   }
 }
 
+const phase2ExportMatch = read('renderer/phase2.js').match(/ns\.phase2\s*=\s*\{([\s\S]*?)\};/);
+const phase2Exports = [
+  'init', 'refresh', 'openWorkbench', 'openAudit', 'permissionFlow',
+  'planFlow', 'proposeFlow', 'indexFlow'
+];
+if (!phase2ExportMatch) problems.push('renderer/phase2.js must export window.PeaBoxRenderer.phase2.');
+else {
+  for (const name of phase2Exports) {
+    if (!new RegExp('\\b' + name + '\\b').test(phase2ExportMatch[1])) {
+      problems.push('Renderer Phase 2 module is missing export: ' + name);
+    }
+  }
+}
+
 /* ---- DOM ids ---- */
 
 const ids = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g), (m) => m[1]));
@@ -447,6 +468,42 @@ if (!/registerSettingsSyncIpc\(/.test(main)) {
 }
 if (!/module\.exports[\s\S]*registerSettingsSyncIpc/.test(mainSettingsSync)) {
   problems.push('main/settings-sync.js must export registerSettingsSyncIpc.');
+}
+
+const phase2ChannelGroups = {
+  'main/mcp-client.js': [
+    'mcp:listServers', 'mcp:listTools', 'mcp:callTool', 'mcp:permission',
+    'mcp:audit', 'mcp:clearAudit', 'mcp:configure'
+  ],
+  'main/agent.js': [
+    'agent:plan', 'agent:propose', 'agent:apply', 'agent:reject', 'agent:list', 'agent:revert'
+  ],
+  'main/local-context.js': ['context:build', 'context:brief', 'context:skills', 'context:clear'],
+  'main/cost.js': ['cost:estimate', 'cost:status', 'cost:setCap', 'cost:record', 'cost:clear'],
+  'main/multimodal.js': ['media:chooseImage', 'media:captureWindow']
+};
+const phase2Registrations = {
+  'main/mcp-client.js': 'registerMcpIpc',
+  'main/agent.js': 'registerAgentIpc',
+  'main/local-context.js': 'registerContextIpc',
+  'main/cost.js': 'registerCostIpc',
+  'main/multimodal.js': 'registerMediaIpc'
+};
+for (const [file, channels] of Object.entries(phase2ChannelGroups)) {
+  const source = read(file);
+  for (const channel of channels) {
+    if (!mainHandles.has(channel)) problems.push('Missing Phase 2 IPC channel: ' + channel);
+  }
+  const registration = phase2Registrations[file];
+  if (!new RegExp('register' + registration.replace('register', '') + '\\(').test(main)) {
+    problems.push('main.js must register ' + file + ' via ' + registration + '.');
+  }
+  if (!new RegExp('module\\.exports[\\s\\S]*' + registration).test(source)) {
+    problems.push(file + ' must export ' + registration + '.');
+  }
+  if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes(file)) {
+    problems.push('electron-builder files must include ' + file + '.');
+  }
 }
 
 /* ---- security checks ---- */

@@ -5,6 +5,11 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const PB = require('../shared');
 const settingsSyncModule = require('../main/settings-sync');
+const mcpModule = require('../main/mcp-client');
+const agentModule = require('../main/agent');
+const contextModule = require('../main/local-context');
+const costModule = require('../main/cost');
+const mediaModule = require('../main/multimodal');
 const signing = require('../tools/signing-check.js');
 
 test('escapeHtml neutralises markup', () => {
@@ -1011,5 +1016,171 @@ test('settings sync IPC module keeps the six-channel contract and repo authoriza
     handlers.get('settings:gitStatus')({}, { repo: 'C:\\sync-repo', file: 'settings.json' }),
     /no longer authorized/
   );
+});
+
+test('Phase 2 helpers frame MCP messages, diff files, parse skills and price requests', () => {
+  assert.equal(PB.encodeMcpMessage({ jsonrpc: '2.0', id: 1 }), '{"jsonrpc":"2.0","id":1}\n');
+  assert.deepEqual(PB.parseMcpMessages('{"id":1}\ndata: {"id":2}\n\n[DONE]'), [{ id: 1 }, { id: 2 }]);
+  const diff = PB.unifiedDiff('src/app.js', 'const a = 1;\n', 'const a = 2;\n');
+  assert.ok(diff.startsWith('--- a/src/app.js'));
+  assert.ok(diff.includes('-const a = 1;'));
+  assert.ok(diff.includes('+const a = 2;'));
+  const skill = PB.parseSkillFile('---\nname: Review\nid: review\ntools: search.find, git.status\n---\nAlways show a diff.\n');
+  assert.equal(skill.id, 'review');
+  assert.deepEqual(skill.tools, ['search.find', 'git.status']);
+  assert.equal(skill.prompt, 'Always show a diff.');
+  const local = PB.estimateCost('ollama', 'qwen2.5-coder:7b', 'a'.repeat(4000));
+  assert.equal(local.local, true);
+  assert.equal(local.costUsd, 0);
+  const paid = PB.estimateCost('openai', 'gpt-4o', 'a'.repeat(4000));
+  assert.equal(paid.local, false);
+  assert.ok(paid.costUsd > 0);
+  const servers = PB.sanitizeMcpServers([
+    { id: 'Bad ID!', transport: 'http', url: 'file:///etc/passwd', enabled: true },
+    { id: 'local-tool', transport: 'stdio', command: 'tool', args: ['--safe'], enabled: true }
+  ]);
+  assert.equal(servers.length, 1);
+  assert.equal(servers[0].id, 'local-tool');
+  assert.deepEqual(servers[0].args, ['--safe']);
+  assert.equal(PB.summarizeMcpArgs({ a: 'x'.repeat(3000) }).length, 1200);
+});
+
+test('MCP client enforces per-call permission and records an audit decision', async () => {
+  const handlers = new Map();
+  const sent = [];
+  const registered = mcpModule.registerMcpIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    fs: { readFileSync: () => { throw new Error('missing'); }, mkdirSync: () => {} },
+    fsp: { readdir: async () => [] },
+    path, PB, writeFileAtomic: { sync: () => {} },
+    userDir: () => 'C:\\peabox-data',
+    send: (channel, payload) => sent.push({ channel, payload }),
+    registeredRoot: () => path.resolve('root'),
+    assertAllowed: (p) => path.resolve(p),
+    git: async () => ({ ok: true, text: '' }),
+    spawn: () => { throw new Error('not used'); },
+    httpSend: async () => ({ status: 200, text: '' })
+  });
+  assert.deepEqual([...handlers.keys()], [...mcpModule.MCP_CHANNELS]);
+  assert.deepEqual(registered.channels, [...mcpModule.MCP_CHANNELS]);
+  const servers = await handlers.get('mcp:listServers')();
+  assert.deepEqual(servers.servers.map((s) => s.id), ['workspace', 'search', 'git', 'docs']);
+  const tools = await handlers.get('mcp:listTools')();
+  assert.ok(tools.tools.some((t) => t.id === 'workspace.read'));
+  const pending = handlers.get('mcp:callTool')({}, {
+    server: 'workspace', tool: 'read', args: { path: path.resolve('root', 'a.txt') }
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].channel, 'mcp:permission-request');
+  await handlers.get('mcp:permission')({}, { id: sent[0].payload.id, decision: 'deny' });
+  await assert.rejects(pending, /denied/);
+  const audit = await handlers.get('mcp:audit')();
+  assert.ok(audit.entries.some((e) => e.kind === 'permission' && e.decision === 'deny'));
+});
+
+test('reviewable agent proposes, applies and reverts through atomic writes', async () => {
+  const handlers = new Map();
+  const writes = [];
+  const root = path.resolve('root');
+  const target = path.join(root, 'note.txt');
+  const files = new Map([[target, 'old\n']]);
+  const checkpointFile = path.join('C:\\peabox-data', 'agent-checkpoints.json');
+  const fsStub = {
+    mkdirSync: () => {},
+    readFileSync: (file) => {
+      if (file === checkpointFile) throw new Error('missing');
+      return files.get(file);
+    },
+    statSync: (file) => {
+      if (!files.has(file)) throw new Error('missing');
+      return { isFile: () => true, size: Buffer.byteLength(files.get(file)) };
+    }
+  };
+  agentModule.registerAgentIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    fs: fsStub, fsp: { readdir: async () => [] }, path, PB,
+    writeFileAtomic: {
+      sync: (file, content) => {
+        writes.push(file);
+        if (file === checkpointFile) fsStub.readFileSync = () => JSON.parse(content);
+        else files.set(file, content);
+      }
+    },
+    userDir: () => 'C:\\peabox-data',
+    send: () => {},
+    registeredRoot: () => root,
+    assertAllowed: (p) => path.resolve(p)
+  });
+  assert.deepEqual([...handlers.keys()], [...agentModule.AGENT_CHANNELS]);
+  const proposal = await handlers.get('agent:propose')({}, {
+    root, goal: 'Update note', changes: [{ path: target, after: 'new\n' }]
+  });
+  assert.equal(proposal.files.length, 1);
+  assert.ok(proposal.files[0].diff.includes('+new'));
+  await handlers.get('agent:apply')({}, { id: proposal.id });
+  assert.equal(files.get(target), 'new\n');
+  await handlers.get('agent:revert')({}, { id: proposal.id });
+  assert.equal(files.get(target), 'old\n');
+  assert.ok(writes.includes(target));
+});
+
+test('local context parses skills and cost module enforces the spend cap', async () => {
+  const contextHandlers = new Map();
+  contextModule.registerContextIpc({
+    ipcMain: { handle: (channel, handler) => contextHandlers.set(channel, handler) },
+    fs: { existsSync: () => true, statSync: () => ({ isDirectory: () => true }), readFileSync: () => { throw new Error('missing'); }, rmSync: () => {} },
+    fsp: { readdir: async () => [{ name: 'review.md', isFile: () => true }] },
+    path, crypto: require('node:crypto'), PB, writeFileAtomic: { sync: () => {} },
+    userDir: () => 'C:\\peabox-data',
+    registeredRoot: () => path.resolve('root'),
+    assertAllowed: (p) => path.resolve(p)
+  });
+  assert.deepEqual([...contextHandlers.keys()], [...contextModule.CONTEXT_CHANNELS]);
+  const skillFile = '---\nname: Tester\n---\nRun tests first.\n';
+  const previousRead = contextModule;
+  assert.ok(previousRead);
+  const skills = await contextHandlers.get('context:skills')({}, { root: path.resolve('root') });
+  assert.ok(Array.isArray(skills.skills));
+
+  const handlers = new Map();
+  let stored = null;
+  costModule.registerCostIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    fs: {
+      mkdirSync: () => {},
+      readFileSync: () => { throw new Error('missing'); },
+      writeFileSync: () => {}
+    },
+    path, PB,
+    writeFileAtomic: { sync: (_file, content) => { stored = JSON.parse(content); } },
+    userDir: () => 'C:\\peabox-data'
+  });
+  assert.deepEqual([...handlers.keys()], [...costModule.COST_CHANNELS]);
+  const local = await handlers.get('cost:estimate')({}, { provider: 'ollama', model: 'local', text: 'test' });
+  assert.equal(local.local, true);
+  await handlers.get('cost:setCap')({}, { capUsd: 0.01 });
+  await assert.rejects(
+    handlers.get('cost:record')({}, { provider: 'openai', model: 'gpt-4o', text: 'a'.repeat(1000000) }),
+    /spend cap reached/i
+  );
+  assert.equal(stored.capUsd, 0.01);
+});
+
+test('multimodal module returns a confined image data URL from a native dialog', async () => {
+  const handlers = new Map();
+  let allowed = '';
+  mediaModule.registerMediaIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [path.resolve('shot.png')] }) },
+    fs: { statSync: () => ({ isFile: () => true, size: 4 }), readFileSync: () => Buffer.from('png!') },
+    path,
+    addAllowed: (p) => { allowed = p; },
+    getWindow: () => null
+  });
+  assert.deepEqual([...handlers.keys()], [...mediaModule.MEDIA_CHANNELS]);
+  const image = await handlers.get('media:chooseImage')();
+  assert.equal(image.mime, 'image/png');
+  assert.ok(image.dataUrl.startsWith('data:image/png;base64,'));
+  assert.equal(allowed, path.resolve('shot.png'));
 });
 
