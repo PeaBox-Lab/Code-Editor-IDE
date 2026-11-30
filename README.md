@@ -1,4 +1,4 @@
-# PeaBox IDE v0.30.0
+# PeaBox IDE v0.32.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 
@@ -86,6 +86,14 @@ cannot install software.
 Download the portable build, extract it, and run `PeaBox-IDE.exe`. All settings,
 sessions and recovery data stay beside it in `PeaBox-IDE-Data`.
 
+**Portable mode is identical on Windows, macOS and Linux.** The Windows portable
+executable enables it automatically. On macOS/Linux zips, DMGs and AppImages,
+set `PB_PORTABLE=1` when launching from writable removable media, or set
+`PB_PORTABLE_DIR` to an explicit data directory. A `.peabox-portable` marker next
+to the executable or `.app` bundle also enables it. PeaBox checks that the data
+folder is writable and falls back to the normal user profile on a read-only USB
+volume, so the editor still starts. `app:info` reports the active mode.
+
 From source:
 
 ```bat
@@ -121,9 +129,10 @@ npm start
 
 ## Requirements
 
-- **Packaged builds:** Windows 10/11 x64 (portable and zip). macOS DMG/ZIP and
-  Linux AppImage/deb build scripts are included; publishable signed artifacts
-  arrive in Phase 3 of `ROADMAP.md`.
+- **Packaged builds:** Windows 10/11 x64 (portable, zip and optional NSIS),
+  macOS x64/arm64 (DMG/ZIP) and Linux x64 (AppImage/deb). Unsigned local builds
+  work on all three; signed/notarized release artifacts need the credentials in
+  `SIGNING.md`.
 - **Source mode:** Windows, macOS or Linux with Node.js 20+ and npm 10+.
 - `node-pty` ships a prebuilt binary verified against the bundled Electron
   runtime; `tools/postinstall.js` checks it and only attempts a source rebuild

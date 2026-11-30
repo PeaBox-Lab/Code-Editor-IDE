@@ -7,6 +7,51 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [0.32.0] — 2026-11-30
+
+### Added
+
+- Pure `createTranslator()` helper with `{{name}}` interpolation, English
+  fallback and locale normalization.
+- `locales/en.js` and a `locales/README.md` folder for community translations,
+  loaded as classic scripts so localization works under `file://`.
+- `renderer/i18n.js` exposes `t`, `setLocale`, `locale`, `available` and `apply`;
+  locale comes from `localStorage`, `navigator.language`, then English.
+- `data-i18n`, `data-i18n-aria` and `data-i18n-title` hooks on static UI, with
+  search statuses and the ready status routed through the translator.
+- Unit and E2E coverage for interpolation, fallback, root locale attributes and
+  translated ARIA labels.
+
+### Changed
+
+- Version bumped from 0.31.0 to 0.32.0. This fast-track slice intentionally
+  produced no release artifacts; the validation, unit, lint and E2E gate still
+  ran before the next slice.
+
+## [0.31.0] — 2026-11-30
+
+### Added
+
+- Cross-platform portable data-directory contract in `shared.js`: Windows
+  `PORTABLE_EXECUTABLE_DIR`, explicit `PB_PORTABLE_DIR`, `PB_PORTABLE=1` and an
+  optional `.peabox-portable`/`portable` marker next to the executable or macOS
+  `.app` bundle all resolve to the same `PeaBox-IDE-Data` folder.
+- `app:info` now exposes `portable`, `portableDir`, `portableRequested` and
+  `portableFallback` so the renderer and support reports can see the active mode.
+- Unit coverage for Windows, macOS bundle, Linux marker and read-only fallback
+  inputs, plus E2E assertions that test mode never activates portable storage.
+- Static validation for the portable contract, `app:info` fields and the
+  Windows/macOS/Linux CI build matrix.
+
+### Changed
+
+- Main verifies the resolved portable directory is writable before switching
+  `userData`; on read-only media it falls back to the normal user profile and
+  records the reason instead of failing to start.
+- README and roadmap document identical portable mode and current platform
+  artifact support.
+- Version bumped from 0.30.0 to 0.31.0.
+
 ## [0.30.0] — 2026-11-29
 
 **Full Phase 2 — Private Agentic IDE.** Delivered as one verified release.
@@ -626,6 +671,8 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 
 - Basic Vim mode: normal/insert, `hjkl`, `dd`/`yy`/`p`, `:w`/`:q`, `/search`.
 
+[0.32.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.32.0
+[0.31.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.31.0
 [0.30.0]: https://github.com/peabox/peabox-ide/releases/tag/v0.30.0
 [0.26.24]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.24
 [0.26.23]: https://github.com/peabox/peabox-ide/releases/tag/v0.26.23

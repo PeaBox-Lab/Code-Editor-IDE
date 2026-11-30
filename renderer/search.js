@@ -12,6 +12,7 @@
   const context = ns.context;
   const paths = ns.paths;
   const host = () => ns.host || {};
+  const tr = (key, fallback) => (ns.i18n ? ns.i18n.t(key, fallback) : fallback);
 
   function bindSearch() {
     let timer = null;
@@ -137,18 +138,18 @@
   function clearResults() {
     context.S.searchToken++;
     dom.$('searchResults').replaceChildren();
-    dom.$('searchSummary').textContent = 'Type to search the workspace.';
+    dom.$('searchSummary').textContent = tr('search.prompt', 'Type to search the workspace.');
   }
 
   async function runSearch() {
     const query = dom.$('searchInput').value;
     if (!context.S.roots || !context.S.roots.length) {
-      dom.$('searchSummary').textContent = 'Open a folder to search.';
+      dom.$('searchSummary').textContent = tr('search.openFolder', 'Open a folder to search.');
       return;
     }
     if (!query.trim()) { clearResults(); return; }
     const token = ++context.S.searchToken;
-    dom.$('searchSummary').textContent = 'Searching…';
+    dom.$('searchSummary').textContent = tr('search.searching', 'Searching…');
     dom.$('searchResults').replaceChildren(dom.el('div', 'search-empty', 'Searching…'));
     try {
       const roots = context.S.roots.length ? context.S.roots : [context.S.root];
@@ -172,14 +173,14 @@
       }
       if (token !== context.S.searchToken) return;
       if (error) {
-        dom.$('searchSummary').textContent = 'Invalid pattern.';
+        dom.$('searchSummary').textContent = tr('search.invalidPattern', 'Invalid pattern.');
         dom.$('searchResults').replaceChildren(dom.el('div', 'search-empty', error));
         return;
       }
       renderSearchResults({ hits: allHits.slice(0, 800), truncated, filesScanned: 0 }, query);
     } catch (err) {
       if (token !== context.S.searchToken) return;
-      dom.$('searchSummary').textContent = 'Search failed.';
+      dom.$('searchSummary').textContent = tr('search.failed', 'Search failed.');
       dom.$('searchResults').replaceChildren(dom.el('div', 'search-empty', err.message));
     }
   }
@@ -217,7 +218,8 @@
     const caseSensitive = dom.$('searchCase').classList.contains('active');
     const wholeWord = dom.$('searchWord').classList.contains('active');
     if (!hits.length) {
-      dom.$('searchSummary').textContent = 'No results' + (res.truncated ? ' (search limit reached)' : '');
+      dom.$('searchSummary').textContent = tr('search.noResults', 'No results') +
+        (res.truncated ? ' (search limit reached)' : '');
       element.appendChild(dom.el('div', 'search-empty', 'No matches for "' + query + '".'));
       return;
     }

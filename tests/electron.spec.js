@@ -50,7 +50,25 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
     assert.equal(await win.title(), 'PeaBox IDE');
     await win.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 30000 });
     await win.waitForSelector('#welcome');
-    assert.equal((await win.evaluate(() => window.api.app.info())).version, pkg.version);
+    const appInfo = await win.evaluate(() => window.api.app.info());
+    assert.equal(appInfo.version, pkg.version);
+    assert.equal(appInfo.portable, false, 'TEST_MODE must not activate portable data mode');
+    assert.equal(appInfo.portableDir, '');
+    assert.equal(typeof appInfo.portableRequested, 'boolean');
+    assert.equal(typeof appInfo.portableFallback, 'string');
+
+    const localization = await win.evaluate(() => ({
+      locale: document.documentElement.getAttribute('data-locale'),
+      lang: document.documentElement.lang,
+      skip: document.querySelector('.skip-link').textContent,
+      explorerAria: document.querySelector('[data-view="explorer"]').getAttribute('aria-label'),
+      available: window.PeaBoxRenderer.i18n.available()
+    }));
+    assert.equal(localization.locale, 'en');
+    assert.equal(localization.lang, 'en');
+    assert.equal(localization.skip, 'Skip to editor');
+    assert.equal(localization.explorerAria, 'Explorer');
+    assert.ok(localization.available.includes('en'));
 
     // A skip link moves keyboard focus straight to the editor.
     assert.equal(await win.locator('.skip-link').count(), 1);
@@ -420,7 +438,22 @@ fs.writeFileSync(path.join(gitFixture, 'staged-by-test.txt'), 'added by E2E\n');
       await win.click('#searchReplaceToggle');
     }
     const replaceText = async (from, to) => {
-      await win.fill('#searchInput', from);
+      let querySet = false;
+      for (let attempt = 0; attempt < 3 && !querySet; attempt++) {
+        // A previous search can still be rendered; clear it so the summary we
+        // wait on can only come from this query, even if a focus timer fires.
+        await win.click('#searchClear');
+        await win.fill('#searchInput', from);
+        try {
+          await win.waitForFunction(
+            (query) => document.getElementById('searchInput').value === query,
+            from,
+            { timeout: 2000 }
+          );
+          querySet = true;
+        } catch { /* reapply the query if a focus handler restored stale text */ }
+      }
+      assert.ok(querySet, 'search query was not applied before replace');
       let matched = false;
       // The newly created file can arrive through the watcher a beat after the
       // save; re-run the same query if the first pass raced that refresh.

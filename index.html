@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="./node_modules/@xterm/xterm/css/xterm.css">
 </head>
 <body>
-  <a class="skip-link" href="#editor">Skip to editor</a>
+  <a class="skip-link" href="#editor" data-i18n="app.skipToEditor">Skip to editor</a>
   <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
     <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h6a2 2 0 0 1 2 2v1H7l-4 8V7Zm0 4h17l-4 8H5a2 2 0 0 1-2-2v-6Z"/></symbol>
@@ -81,13 +81,13 @@
 
   <div id="layout">
     <nav class="activitybar" aria-label="Views">
-      <button data-view="explorer" class="activity active" title="Explorer (Ctrl+Shift+E)" aria-label="Explorer"><svg class="icon"><use href="#i-file"></use></svg></button>
-      <button data-view="search" class="activity" title="Search (Ctrl+Shift+F)" aria-label="Search"><svg class="icon"><use href="#i-search"></use></svg></button>
-      <button data-view="git" class="activity" title="Source Control (Ctrl+Shift+G)" aria-label="Source Control"><svg class="icon"><use href="#i-branch"></use></svg></button>
-      <button data-view="agent" class="activity" title="Agent Tools (Ctrl+Shift+A)" aria-label="Agent Tools"><svg class="icon"><use href="#i-settings"></use></svg></button>
+      <button data-view="explorer" class="activity active" title="Explorer (Ctrl+Shift+E)" aria-label="Explorer" data-i18n-aria="view.explorer"><svg class="icon"><use href="#i-file"></use></svg></button>
+      <button data-view="search" class="activity" title="Search (Ctrl+Shift+F)" aria-label="Search" data-i18n-aria="view.search"><svg class="icon"><use href="#i-search"></use></svg></button>
+      <button data-view="git" class="activity" title="Source Control (Ctrl+Shift+G)" aria-label="Source Control" data-i18n-aria="view.sourceControl"><svg class="icon"><use href="#i-branch"></use></svg></button>
+      <button data-view="agent" class="activity" title="Agent Tools (Ctrl+Shift+A)" aria-label="Agent Tools" data-i18n-aria="view.agentTools"><svg class="icon"><use href="#i-settings"></use></svg></button>
       <div class="activity-spacer"></div>
-      <button id="settingsBtn" class="activity" title="Settings (Ctrl+,)" aria-label="Settings"><svg class="icon"><use href="#i-settings"></use></svg></button>
-      <button id="outlineBtn" class="activity" title="Outline (Ctrl+Shift+O)" aria-label="Outline"><svg class="icon"><use href="#i-list"></use></svg></button>
+      <button id="settingsBtn" class="activity" title="Settings (Ctrl+,)" aria-label="Settings" data-i18n-aria="view.settings"><svg class="icon"><use href="#i-settings"></use></svg></button>
+      <button id="outlineBtn" class="activity" title="Outline (Ctrl+Shift+O)" aria-label="Outline" data-i18n-aria="view.outline"><svg class="icon"><use href="#i-list"></use></svg></button>
     </nav>
 
     <aside id="sidebar" class="sidebar">
@@ -128,7 +128,7 @@
             <button id="replaceAllBtn" class="replace-btn" title="Preview and replace all matches">Replace</button>
           </div>
           <div class="search-actions">
-            <span id="searchSummary" class="muted small" aria-live="polite">Type to search the workspace.</span>
+            <span id="searchSummary" class="muted small" aria-live="polite" data-i18n="search.prompt">Type to search the workspace.</span>
             <button id="searchReplaceToggle" class="mini-btn" title="Toggle replace"><svg class="icon"><use href="#i-edit"></use></svg></button>
             <button id="searchClear" class="mini-btn" title="Clear"><svg class="icon"><use href="#i-close"></use></svg></button>
           </div>
@@ -281,7 +281,7 @@
           <div id="terminalHost" class="terminal-host"></div>
           <div id="terminalError" class="terminal-error hidden"></div>
         </div>
-        <pre id="outputPane" class="panel-pane output hidden"><span id="output">Ready.</span></pre>
+        <pre id="outputPane" class="panel-pane output hidden"><span id="output" data-i18n="output.ready">Ready.</span></pre>
         <form id="runInputRow" class="run-input-row hidden">
           <label for="runInput">Input</label>
           <input id="runInput" type="text" placeholder="Type program input and press Enter…" autocomplete="off" spellcheck="false">
@@ -322,7 +322,7 @@
       </section>
 
       <footer class="statusbar">
-        <span id="status" class="status-main" aria-live="polite">Ready</span>
+        <span id="status" class="status-main" aria-live="polite" data-i18n="status.ready">Ready</span>
         <span id="runStatus" class="status-item hidden"></span>
         <span id="gitStatus" class="status-item clickable hidden" title="Open source control"></span>
         <span id="envStatus" class="status-item clickable" title="Click to change environment (dev/staging/prod)"></span>
@@ -366,6 +366,8 @@
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script src="shared.js"></script>
+  <script src="locales/en.js"></script>
+  <script src="renderer/i18n.js"></script>
   <script src="./node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="./node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
   <script src="./node_modules/monaco-editor/min/vs/loader.js"></script>

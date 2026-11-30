@@ -20,10 +20,37 @@ const PKG = (() => { try { return require('./package.json'); } catch { return {}
 const IS_WIN = process.platform === 'win32';
 const TEST_MODE = process.env.PEABOX_TEST === '1';
 
+function portableRequest() {
+  const options = {
+    env: process.env, execPath: process.execPath, platform: process.platform
+  };
+  const initial = PB.portableDataDir(options);
+  if (initial.active) return initial;
+  const marker = (initial.bases || []).some((base) => {
+    try {
+      return fs.existsSync(path.join(base, '.peabox-portable')) ||
+        fs.existsSync(path.join(base, 'portable'));
+    } catch { return false; }
+  });
+  return marker ? PB.portableDataDir(Object.assign({}, options, { marker: true })) : initial;
+}
+
+const requestedPortable = portableRequest();
+const portable = { active: false, dir: '', fallback: '' };
+
 if (TEST_MODE) {
   try { app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'peabox-test-'))); } catch { /* ignore */ }
-} else if (process.env.PORTABLE_EXECUTABLE_DIR) {
-  try { app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'PeaBox-IDE-Data')); } catch { /* ignore */ }
+} else if (requestedPortable.active) {
+  try {
+    fs.mkdirSync(requestedPortable.dir, { recursive: true });
+    fs.accessSync(requestedPortable.dir, fs.constants.W_OK);
+    app.setPath('userData', requestedPortable.dir);
+    portable.active = true;
+    portable.dir = requestedPortable.dir;
+  } catch (err) {
+    portable.fallback = 'Portable data folder is not writable; using the user profile. ' +
+      String(err && err.message || err).slice(0, 200);
+  }
 }
 
 let win = null;
@@ -509,6 +536,10 @@ ipcMain.handle('app:info', () => ({
   electron: process.versions.electron,
   chrome: process.versions.chrome,
   packaged: app.isPackaged,
+  portable: portable.active,
+  portableDir: portable.active ? portable.dir : '',
+  portableRequested: requestedPortable.active,
+  portableFallback: portable.fallback,
   cli: cliTarget()
 }));
 

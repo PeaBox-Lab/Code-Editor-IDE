@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.30.0 · **Updated:** 29 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.32.0 · **Updated:** 30 Nov 2026
 
 ## Product thesis
 
@@ -141,9 +141,23 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 
 ---
 
-## Phase 3 — Cross-Platform (v0.31–0.34)
+## Phase 3 — Cross-Platform (v0.31–0.34) · IN PROGRESS
 
 **Goal:** "all developers" starts with all operating systems.
+
+### v0.31 — Portable parity · SHIPPED
+
+- One portable data-directory contract on Windows, macOS and Linux.
+- `PB_PORTABLE`, `PB_PORTABLE_DIR`, `PORTABLE_EXECUTABLE_DIR` and marker-file support.
+- Writability probe with read-only USB fallback to the normal user profile.
+- `app:info` reports portable state; validator enforces the cross-platform contract and CI matrix.
+
+### v0.32 — Accessibility & i18n scaffolding · SHIPPED
+
+- Pure `createTranslator()` helper with `{{name}}` interpolation and English fallback.
+- `locales/en.js` plus a community translation folder; classic-script loading works under `file://`.
+- `data-i18n`, `data-i18n-aria` and `data-i18n-title` hooks for incremental UI translation.
+- Locale chosen from `localStorage`, `navigator.language`, then English; `lang`/`data-locale` update on the root element.
 
 - macOS (Intel + Apple Silicon) and Linux (AppImage + deb) builds; CI matrix expanded.
 - Identical portable mode on every OS: data folder next to the executable.
@@ -278,7 +292,9 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.28     reviewable agent + checkpoints (shipped in 0.30.0)
 0.29     local context index + skills (shipped in 0.30.0)
 0.30     multimodal + cost controls (shipped)
-0.31–34  macOS, Linux, signing, updates
+0.31     cross-platform portable parity (shipped)
+0.32     accessibility and i18n scaffolding (shipped)
+0.33–34  signing, updates, node-pty coverage
 0.35–38  plugin SDK + marketplace
 0.39–45  kits for every developer
 0.46–1.0 teams, remote workspaces, collaboration, enterprise

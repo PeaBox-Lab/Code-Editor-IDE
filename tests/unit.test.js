@@ -1045,6 +1045,61 @@ test('Phase 2 helpers frame MCP messages, diff files, parse skills and price req
   assert.equal(PB.summarizeMcpArgs({ a: 'x'.repeat(3000) }).length, 1200);
 });
 
+test('translator interpolates values, falls back to English and rejects unknown locales', () => {
+  const tr = PB.createTranslator({
+    en: { greeting: 'Hello {{ name }}', ready: 'Ready' },
+    fr: { greeting: 'Bonjour {{ name }}' }
+  }, 'fr-FR');
+  assert.equal(tr.locale(), 'fr');
+  assert.equal(tr.t('greeting', 'Hi {{ name }}', { name: 'PeaBox' }), 'Bonjour PeaBox');
+  assert.equal(tr.t('ready', 'Fallback'), 'Ready');
+  assert.equal(tr.t('missing', 'Fallback'), 'Fallback');
+  assert.equal(tr.setLocale('de-DE'), 'en');
+  assert.equal(tr.t('greeting', 'Hi {{ name }}', { name: 'PeaBox' }), 'Hello PeaBox');
+  assert.deepEqual(tr.available(), ['en', 'fr']);
+});
+
+test('portable data directory resolves Windows, macOS, Linux and read-only fallback inputs', () => {
+  const windows = PB.portableDataDir({
+    env: { PORTABLE_EXECUTABLE_DIR: 'C:\\USB\\PeaBox' },
+    execPath: 'C:\\USB\\PeaBox\\PeaBox IDE.exe',
+    platform: 'win32'
+  });
+  assert.equal(windows.active, true);
+  assert.equal(windows.dir, 'C:\\USB\\PeaBox\\PeaBox-IDE-Data');
+  assert.equal(windows.reason, 'PORTABLE_EXECUTABLE_DIR');
+
+  const explicit = PB.portableDataDir({
+    env: { PB_PORTABLE_DIR: '/media/usb/peabox-data' }, platform: 'linux'
+  });
+  assert.equal(explicit.active, true);
+  assert.equal(explicit.dir, '/media/usb/peabox-data');
+
+  const mac = PB.portableDataDir({
+    env: { PB_PORTABLE: '1' },
+    execPath: '/Volumes/USB/PeaBox IDE.app/Contents/MacOS/PeaBox IDE',
+    platform: 'darwin'
+  });
+  assert.equal(mac.active, true);
+  assert.equal(mac.base, '/Volumes/USB');
+  assert.equal(mac.dir, '/Volumes/USB/PeaBox-IDE-Data');
+  assert.ok(mac.bases.includes('/Volumes/USB/PeaBox IDE.app'));
+  assert.equal(mac.reason, 'PB_PORTABLE');
+
+  const marker = PB.portableDataDir({
+    env: {}, execPath: '/opt/peabox/PeaBox', platform: 'linux', marker: true
+  });
+  assert.equal(marker.active, true);
+  assert.equal(marker.dir, '/opt/peabox/PeaBox-IDE-Data');
+  assert.equal(marker.reason, 'marker');
+
+  const installed = PB.portableDataDir({
+    env: {}, execPath: '/Applications/PeaBox.app/Contents/MacOS/PeaBox', platform: 'darwin'
+  });
+  assert.equal(installed.active, false);
+  assert.equal(installed.dir, '');
+});
+
 test('MCP client enforces per-call permission and records an audit decision', async () => {
   const handlers = new Map();
   const sent = [];

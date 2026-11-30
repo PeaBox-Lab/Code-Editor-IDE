@@ -23,7 +23,8 @@ const REQUIRED = [
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
   'renderer/editor-tools.js', 'renderer/commands.js',
   'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
-  'renderer.js', 'shared.js', 'index.html', 'style.css', 'package.json',
+  'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
+  'locales/README.md', 'index.html', 'style.css', 'package.json',
   '.github/workflows/ci.yml'
 ];
 
@@ -48,7 +49,8 @@ const SCRIPTS = [
   'renderer/tabs.js', 'renderer/settings.js', 'renderer/runtime.js',
   'renderer/editor-tools.js', 'renderer/commands.js',
   'renderer/shell-support.js', 'renderer/phase2.js', 'renderer/lifecycle.js',
-  'renderer.js', 'shared.js', 'tools/validate.js', 'tools/postinstall.js',
+  'renderer/i18n.js', 'renderer.js', 'shared.js', 'locales/en.js',
+  'tools/validate.js', 'tools/postinstall.js',
   'tools/signing-check.js', 'tools/sign-artifacts.js', 'tools/capture-demo.js'
 ];
 for (const file of SCRIPTS) {
@@ -86,6 +88,7 @@ const mainContracts = main + '\n' + mainSettingsSync + '\n' + phase2Modules.join
 const pkg = JSON.parse(read('package.json'));
 
 const scriptOrder = [
+  'shared.js', 'locales/en.js', 'renderer/i18n.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js',
   'renderer/paths.js', 'renderer/search.js', 'renderer/git.js',
   'renderer/git-gutter.js', 'renderer/lsp.js', 'renderer/ai.js',
@@ -96,7 +99,7 @@ const scriptOrder = [
   'renderer.js'
 ].map((file) => html.indexOf('src="' + file + '"'));
 if (!scriptOrder.every((index, i) => index >= 0 && (i === 0 || index > scriptOrder[i - 1]))) {
-  problems.push('index.html must load dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, shell-support, phase2, lifecycle, then renderer.js.');
+  problems.push('index.html must load shared, locales, i18n, dom, context, modal, paths, search, git, gutter, lsp, ai, debug, core, workspace, explorer, tabs, settings, runtime, editor-tools, commands, shell-support, phase2, lifecycle, then renderer.js.');
 }
 
 const hostMatch = read('renderer/lifecycle.js').match(/window\.PeaBoxRenderer\.host\s*=\s*\{([\s\S]*?)\};/);
@@ -592,6 +595,54 @@ for (const step of [
 ]) {
   if (!workflow.includes(step)) problems.push('CI workflow is missing step: ' + step);
 }
+
+/* ---- cross-platform portable parity ---- */
+
+const sharedSource = read('shared.js');
+if (!/\bportableDataDir\s*:/.test(sharedSource)) {
+  problems.push('shared.js must export portableDataDir for portable mode resolution.');
+}
+if (!main.includes('PB.portableDataDir(')) {
+  problems.push('main.js must resolve portable mode through PB.portableDataDir.');
+}
+if (!main.includes('fs.accessSync(') || !main.includes('portable.fallback')) {
+  problems.push('main.js must verify portable data-dir writability and keep a read-only fallback.');
+}
+for (const field of ['portable:', 'portableDir:', 'portableRequested:', 'portableFallback:']) {
+  if (!main.includes(field)) problems.push('app:info is missing portable field: ' + field);
+}
+const readmeSource = read('README.md');
+if (!/Windows[\s\S]*macOS[\s\S]*Linux/.test(readmeSource) ||
+    !readmeSource.includes('PeaBox-IDE-Data')) {
+  problems.push('README must document portable data parity across Windows, macOS and Linux.');
+}
+
+/* ---- accessibility and i18n scaffolding ---- */
+
+if (!/\bcreateTranslator\s*:/.test(sharedSource)) {
+  problems.push('shared.js must export createTranslator for locale bundles.');
+}
+const localeSource = read('locales/en.js');
+if (!localeSource.includes('locales.en =') || !localeSource.includes("'app.skipToEditor'")) {
+  problems.push('locales/en.js must register the English dictionary.');
+}
+const i18nSource = read('renderer/i18n.js');
+for (const token of ['PB.createTranslator', 'ns.i18n = {', 'setLocale', 'apply', 'data-locale']) {
+  if (!i18nSource.includes(token)) problems.push('renderer/i18n.js is missing: ' + token);
+}
+if (!html.includes('data-i18n=') || !html.includes('data-i18n-aria=')) {
+  problems.push('index.html must mark static text and ARIA labels for localization.');
+}
+if (!read('renderer/search.js').includes("tr('search.prompt'")) {
+  problems.push('renderer/search.js must translate its dynamic status strings.');
+}
+if (!read('renderer/lifecycle.js').includes("tr('status.ready'")) {
+  problems.push('renderer/lifecycle.js must translate the ready status.');
+}
+if (!pkg.build || !Array.isArray(pkg.build.files) || !pkg.build.files.includes('locales/**/*')) {
+  problems.push('electron-builder files must include locales/**/*.');
+}
+
 const zeroSetupDoc = read('docs/zero-setup.md');
 for (const asset of ['peabox-zero-setup.gif', 'peabox-zero-setup.mp4']) {
   if (!zeroSetupDoc.includes(asset)) problems.push('Zero-setup page is missing demo link: ' + asset);

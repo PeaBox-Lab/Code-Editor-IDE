@@ -108,6 +108,16 @@ gpg --verify dist/PeaBox-IDE-<version>-Linux-x64.AppImage.asc \
 Publish the `.asc` file beside its artifact. Package managers should also sign
 their repository metadata (Release/InRelease) with the same key.
 
+## Portable data parity
+
+Portable data resolution is the same on every OS. The Windows portable build sets
+`PORTABLE_EXECUTABLE_DIR`; macOS/Linux users can set `PB_PORTABLE=1` when running
+from writable removable media, set `PB_PORTABLE_DIR` explicitly, or place a
+`.peabox-portable` marker beside the executable or `.app` bundle. The resolved
+directory must pass a write probe before PeaBox uses it. On a read-only USB
+volume the app falls back to the normal user profile and reports
+`portableFallback` through `app:info` instead of failing to start.
+
 ## CI secrets
 
 Store each credential as a protected CI secret and inject it only into the

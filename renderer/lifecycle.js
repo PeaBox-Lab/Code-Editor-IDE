@@ -6,6 +6,7 @@
 
 (function (win) {
   const ns = win.PeaBoxRenderer || (win.PeaBoxRenderer = {});
+const tr = (key, fallback) => (ns.i18n ? ns.i18n.t(key, fallback) : fallback);
 const PB = window.PeaBoxShared;
 const api = window.api;
 const RendererDom = window.PeaBoxRenderer && window.PeaBoxRenderer.dom;
@@ -943,7 +944,7 @@ async function boot() {
 
   if (info) {
     $('status').textContent = 'PeaBox IDE ' + info.version + ' · Electron ' + info.electron;
-    setTimeout(() => { if (!S.running) $('status').textContent = 'Ready'; }, 5000);
+    setTimeout(() => { if (!S.running) $('status').textContent = tr('status.ready', 'Ready'); }, 5000);
   }
 
   hideBoot();

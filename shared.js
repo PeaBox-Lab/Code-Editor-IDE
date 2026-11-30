@@ -2322,6 +2322,85 @@
     return String(text || '').slice(0, 1200);
   }
 
+  /* Portable data directory resolution. The renderer never chooses this path;
+     only main passes its own environment, executable path and marker state. */
+  /* Dependency-free translation primitives. Renderer bundles register their
+     own dictionaries; missing keys fall back to English or the caller text. */
+  function createTranslator(bundles, locale) {
+    var tables = bundles && typeof bundles === 'object' && !Array.isArray(bundles) ? bundles : {};
+    var english = tables.en && typeof tables.en === 'object' ? tables.en : {};
+    var current = 'en';
+
+    function has(table, key) { return Object.prototype.hasOwnProperty.call(table || {}, key); }
+
+    function interpolate(value, vars) {
+      return str(value).replace(/\{\{\s*([\w.-]+)\s*\}\}/g, function (_, key) {
+        return vars && has(vars, key) ? str(vars[key]) : '';
+      });
+    }
+
+    function setLocale(value) {
+      var candidate = str(value).toLowerCase().replace(/^([a-z]+).*$/, '$1');
+      current = has(tables, candidate) ? candidate : 'en';
+      return current;
+    }
+
+    setLocale(locale || 'en');
+
+    return {
+      setLocale: setLocale,
+      locale: function () { return current; },
+      available: function () { return Object.keys(tables).sort(); },
+      t: function (key, fallback, vars) {
+        var table = tables[current] || english;
+        var value = has(table, key) ? table[key] : (has(english, key) ? english[key] : fallback);
+        return interpolate(value === undefined || value === null ? key : value, vars);
+      }
+    };
+  }
+
+  function portableDataDir(options) {
+    var src = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+    var env = src.env && typeof src.env === 'object' ? src.env : {};
+    var platform = str(src.platform || (typeof process !== 'undefined' && process.platform) || '');
+    var sep = platform === 'win32' ? '\\' : '/';
+    var name = 'PeaBox-IDE-Data';
+
+    function clean(value) { return str(value).replace(/[\\/]+$/, ''); }
+    function join(base, child) {
+      var root = clean(base);
+      return root ? root + sep + child : child;
+    }
+    function result(active, dir, base, bases, reason) {
+      return { active: !!active, dir: clean(dir), base: clean(base), bases: bases || [], reason: str(reason) };
+    }
+
+    var explicit = clean(env.PB_PORTABLE_DIR);
+    if (explicit) return result(true, explicit, dirname(explicit), [dirname(explicit)], 'PB_PORTABLE_DIR');
+
+    var portableExeDir = clean(env.PORTABLE_EXECUTABLE_DIR);
+    if (portableExeDir) {
+      return result(true, join(portableExeDir, name), portableExeDir, [portableExeDir], 'PORTABLE_EXECUTABLE_DIR');
+    }
+
+    var execPath = clean(src.execPath);
+    var bases = [];
+    if (execPath) {
+      var normalized = execPath.replace(/\\/g, '/');
+      if (platform === 'darwin' && /\/Contents\/MacOS\//.test(normalized)) {
+        var bundle = dirname(dirname(dirname(execPath)));
+        bases = [dirname(bundle), bundle];
+      } else {
+        bases = [dirname(execPath)];
+      }
+    }
+
+    var forced = str(env.PB_PORTABLE) === '1' || src.marker === true;
+    if (!forced || !bases.length) return result(false, '', '', bases, '');
+    var why = str(env.PB_PORTABLE) === '1' ? 'PB_PORTABLE' : 'marker';
+    return result(true, join(bases[0], name), bases[0], bases, why);
+  }
+
   return {
     DEFAULT_EXCLUDES: DEFAULT_EXCLUDES,
     encodeMcpMessage: encodeMcpMessage,
@@ -2331,6 +2410,8 @@
     estimateCost: estimateCost,
     sanitizeMcpServers: sanitizeMcpServers,
     summarizeMcpArgs: summarizeMcpArgs,
+    createTranslator: createTranslator,
+    portableDataDir: portableDataDir,
     LANGUAGES: LANGUAGES,
     str: str,
     basename: basename,
