@@ -22,7 +22,7 @@ const REQUIRED = [
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
   'main/kit-export.js', 'main/kit-install.js', 'main/kit-catalog.js',
-  'main/kit-landing.js', 'preload.js',
+  'main/kit-landing.js', 'main/remote.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -64,7 +64,7 @@ const SCRIPTS = [
   'main/plugin-registry.js', 'main/first-party-plugins.js',
   'main/registry-key.js', 'main/kit-host.js', 'main/first-party-kits.js',
   'main/kit-export.js', 'main/kit-install.js', 'main/kit-catalog.js',
-  'main/kit-landing.js', 'preload.js',
+  'main/kit-landing.js', 'main/remote.js', 'preload.js',
   'renderer/dom.js', 'renderer/context.js', 'renderer/modal.js', 'renderer/paths.js',
   'renderer/search.js', 'renderer/git.js', 'renderer/git-gutter.js',
   'renderer/lsp.js', 'renderer/ai.js', 'renderer/debug.js',
@@ -109,6 +109,7 @@ const phase2Modules = [
   read('main/cost.js'), read('main/multimodal.js')
 ];
 const mainContracts = main + '\n' + mainSettingsSync + '\n' + teamPolicySource + '\n' +
+  read('main/remote.js') + '\n' +
   read('main/kit-export.js') + '\n' + read('main/kit-install.js') + '\n' +
   read('main/kit-catalog.js') + '\n' + phase2Modules.join('\n');
 const pkg = JSON.parse(read('package.json'));

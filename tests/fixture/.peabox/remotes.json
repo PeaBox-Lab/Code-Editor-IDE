@@ -1,0 +1,18 @@
+{
+  "schemas": 1,
+  "name": "PeaBox E2E Remotes",
+  "remotes": [
+    {
+      "id": "dev-ssh",
+      "type": "ssh",
+      "host": "user@dev.example",
+      "port": 22
+    },
+    {
+      "id": "local-docker",
+      "type": "docker",
+      "host": "peabox-devcontainer",
+      "port": 22
+    }
+  ]
+}

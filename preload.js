@@ -66,6 +66,10 @@ contextBridge.exposeInMainWorld('api', {
     load: (root) => invoke('policy:load', { root })
   },
 
+  remote: {
+    list: (root) => invoke('remote:list', { root })
+  },
+
   file: {
     read: (path) => invoke('file:read', path),
     readBinary: (path) => invoke('file:readBinary', path),

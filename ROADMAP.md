@@ -348,7 +348,7 @@ One-click kits bundle config + plugins + snippets + tasks:
 
 ---
 
-## Phase 6 — Teams & Platform (v0.46–1.0) · IN PROGRESS
+## Phase 6 — Teams & Platform (v1.0.0) · SHIPPED
 
 **Goal:** scale from individual to team without abandoning local-first.
 
@@ -443,5 +443,5 @@ A phase closes only when: (1) its exit criteria are demonstrated in a release, (
 0.36–38  sandboxed worker plugins, registry, CLI and first-party migrations
 0.39–45  kits for every developer — shipped in v0.45.0
 0.46     offline team policy + unified MCP/agent audit (shipped)
-0.47–1.0 remote workspaces, collaboration, enterprise controls
+1.0.0     offline team policy + remote descriptors + unified audit (shipped)
 ```

@@ -3184,6 +3184,15 @@
     aiChatMessages: aiChatMessages,
     aiCodegenMessages: aiCodegenMessages,
     aiScaffoldMessages: aiScaffoldMessages,
-    aiEditMessages: aiEditMessages
+    aiEditMessages: aiEditMessages,
+    // Workspace-local remote descriptors (offline phase 6 baseline)
+    REMOTE_WORKSPACE_FILE: REMOTE_WORKSPACE_FILE,
+    REMOTE_WORKSPACE_LIMIT_BYTES: REMOTE_WORKSPACE_LIMIT_BYTES,
+    remoteWorkspaceFile: remoteWorkspaceFile,
+    defaultRemoteWorkspace: defaultRemoteWorkspace,
+    sanitizeRemoteWorkspace: sanitizeRemoteWorkspace,
+    parseRemoteWorkspace: parseRemoteWorkspace,
+    serializeRemoteWorkspace: serializeRemoteWorkspace,
+    remoteWorkspaceValidDescriptor: remoteWorkspaceValidDescriptor
   };
 });

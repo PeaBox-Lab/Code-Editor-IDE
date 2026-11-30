@@ -650,6 +650,9 @@ phase2Cost = require('./main/cost').registerCostIpc({
 require('./main/multimodal').registerMediaIpc({
   ipcMain, dialog, fs, path, addAllowed, getWindow: () => win
 });
+require('./main/remote').registerRemoteIpc({
+  ipcMain, fs, path, PB, assertWorkspaceDir
+});
 
 /* ---------------- IPC: workspace ---------------- */
 

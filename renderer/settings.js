@@ -113,6 +113,28 @@ async function openSettings() {
   teamPolicy.appendChild(policyStatus);
   body.appendChild(teamPolicy);
 
+  const remoteWorkspaces = el('section', 'settings-section');
+  remoteWorkspaces.appendChild(el('h4', null, 'Remote Workspaces'));
+  const remoteStatus = el('div', 'settings-status');
+  const remoteList = await api.remote.list(S.root).catch(() => ({ configured: false, remotes: [], violations: [], file: PB.remoteWorkspaceFile() }));
+  remoteStatus.textContent = remoteList.configured
+    ? (remoteList.remotes.length + ' workspace-local remote descriptor(s) · ' + remoteList.file)
+      + (remoteList.violations && remoteList.violations.length ? ' · ' + remoteList.violations[0] : ' · no daemon or listener')
+    : 'No workspace remote descriptors (' + PB.remoteWorkspaceFile() + ').';
+  remoteWorkspaces.appendChild(remoteStatus);
+  body.appendChild(remoteWorkspaces);
+
+  function refreshRemotePolicy() {
+    const result = S.remotePolicy || { configured: false, remotes: [], violations: [], file: PB.remoteWorkspaceFile() };
+    if (!result.configured) {
+      remoteStatus.textContent = 'No remote descriptors in this workspace (' + PB.remoteWorkspaceFile() + ').';
+      return;
+    }
+    const file = result.file || PB.remoteWorkspaceFile();
+    const name = result.remotes.length ? remoteList.policy.name || 'Workspace' : 'No policy';
+    remoteStatus.textContent = (result.remotes.length ? 'Remote descriptors' : 'No remote descriptors') + ' · ' + file + ' · ' + (result.violations && result.violations.length ? result.violations[0] : 'no errors');
+  }
+
   function profileOptions() {
     return Object.keys(s.profiles || {}).sort((a, b) => {
       const aBuiltin = PB.isBuiltinSettingsProfile(a) ? 0 : 1;
@@ -305,6 +327,7 @@ async function openSettings() {
   refreshProfileControls();
   refreshGitSync();
   refreshTeamPolicy();
+  refreshRemotePolicy();
 
   const appearance = el('section', 'settings-section');
   appearance.appendChild(el('h4', null, 'Appearance'));

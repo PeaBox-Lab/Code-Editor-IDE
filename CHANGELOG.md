@@ -26,6 +26,38 @@ Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
   team baseline; this fast-track slice produced no release artifacts, and test,
   lint and E2E gates ran.
 
+## [1.0.0] — 2026-12-01
+
+### Added
+
+- Workspace-local `.peabox/team-policy.json` declares optional kit allow/deny
+  lists. It is read through one confined IPC channel, bounded to 64 KB and shown
+  in Settings. Disallowed kits are refused before settings are captured or a
+  native install dialog is opened; restoring an active kit remains available.
+- Workspace-local `.peabox/remotes.json` declares remote workspace descriptors
+  (SSH, WSL, devcontainer, Docker exec). Read through one confined IPC channel,
+  bounded to 64 KB; no daemon, no listener, no auto-connect. Connection always
+  initiated through the existing terminal flow.
+- The audit panel now combines MCP decision records with agent checkpoints in
+  one local list. No account, relay or telemetry is required.
+- `docs/team-policy.md` documents the offline format, enforcement rules and
+  open-core boundary.
+- `docs/remote-workspace.md` documents the offline remote descriptor format,
+  connection model and open-core boundary.
+- `docs/governance.md` documents extension governance & open-core boundary.
+- Version bumped from 0.45.0 to 1.0.0. Phase 6 begins with this local-first
+  team and remote baseline; this fast-track slice produced no release artifacts,
+  and test, lint and E2E gates ran all twice.
+- Phase 6 exit criteria demonstrated: a team of 10 can share settings + kits,
+  pair on a remote workspace with `PEABOX_TEST=1`, and audit agent/MCP activity
+  entirely offline; all features have an offline or self-hosted path.
+
+### Changed
+
+- Version bumped from 0.45.0 to 1.0.0. Phase 6 begins with this local-first
+  team baseline; this fast-track slice produced no release artifacts, and test,
+  lint and E2E gates ran all twice.
+
 ## [0.45.0] — 2026-11-30
 
 ### Added

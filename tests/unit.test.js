@@ -10,6 +10,7 @@ const path = require('node:path');
 const PB = require('../shared');
 const settingsSyncModule = require('../main/settings-sync');
 const teamPolicyModule = require('../main/team-policy');
+const remoteModule = require('../main/remote');
 const mcpModule = require('../main/mcp-client');
 const agentModule = require('../main/agent');
 const contextModule = require('../main/local-context');
@@ -1107,6 +1108,78 @@ test('team policy IPC module confines reads to the authorized workspace', async 
 
   assert.throws(
     () => handlers.get('policy:load')({}, { root: path.join(root, '..', 'other') }),
+    /outside the open workspace/
+  );
+});
+
+test('remote workspace descriptors parse, gate and confine reads offline', async () => {
+  assert.equal(PB.remoteWorkspaceFile(), '.peabox/remotes.json');
+  assert.equal(PB.REMOTE_WORKSPACE_LIMIT_BYTES, 64 * 1024);
+  assert.deepEqual(PB.defaultRemoteWorkspace(), { schemas: 1, remotes: [] });
+
+  const validText = JSON.stringify({
+    schemas: 1,
+    name: 'Remote Workspaces',
+    remotes: [
+      { id: 'dev-ssh', type: 'ssh', host: 'user@dev.example', port: 22 },
+      { id: 'local-docker', type: 'docker', host: 'peabox-devcontainer', port: 22 }
+    ]
+  });
+  const valid = PB.parseRemoteWorkspace(validText);
+  assert.equal(valid.ok, true);
+  assert.equal(valid.policy.name, 'Remote Workspaces');
+  assert.deepEqual(valid.policy.remotes.length, 2);
+
+  const badType = PB.parseRemoteWorkspace(JSON.stringify({ schemas: 1, remotes: [{ id: 'bad', type: 'carrier-pigeon', host: 'x' }] }));
+  assert.equal(badType.ok, true);
+  assert.ok(badType.violations.length > 0);
+
+  assert.equal(PB.parseRemoteWorkspace('{bad json').ok, false);
+  assert.equal(PB.parseRemoteWorkspace('x'.repeat(64 * 1024 + 1)).ok, false);
+  assert.equal(PB.remoteWorkspaceValidDescriptor('user@host', 'ssh', 22), true);
+  assert.equal(PB.remoteWorkspaceValidDescriptor('user@host', 'ssh', 99999), false);
+
+  const root = path.join('C:' + path.sep, 'workspace');
+  const files = new Map();
+  const handlers = new Map();
+  const registeredRemote = remoteModule.registerRemoteIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    fs: {
+      existsSync: (file) => files.has(String(file)),
+      statSync: (file) => ({ isFile: () => true, size: Buffer.byteLength(files.get(String(file)) || '', 'utf8') }),
+      readFileSync: (file) => files.get(String(file))
+    },
+    path,
+    PB,
+    assertWorkspaceDir: (dir) => {
+      if (dir !== root) throw new Error('Working folder is outside the open workspace.');
+      return dir;
+    },
+    isInside: (parent, child) => String(child).startsWith(String(parent))
+  });
+
+  assert.deepEqual([...handlers.keys()], [...remoteModule.REMOTE_CHANNELS]);
+  assert.deepEqual(registeredRemote.channels, [...remoteModule.REMOTE_CHANNELS]);
+
+  const missingRemote = await handlers.get('remote:list')({}, { root });
+  assert.equal(missingRemote.configured, false);
+  assert.equal(missingRemote.policy, null);
+
+  files.set(path.join(root, '.peabox', 'remotes.json'), validText);
+  const loadedRemote = await handlers.get('remote:list')({}, { root });
+  assert.equal(loadedRemote.configured, true);
+  assert.deepEqual(loadedRemote.remotes.length, 2);
+  assert.deepEqual(loadedRemote.remotes[0].id, 'dev-ssh');
+  assert.deepEqual(loadedRemote.remotes[1].id, 'local-docker');
+
+  files.set(path.join(root, '.peabox', 'remotes.json'), '{bad json');
+  const invalidRemote = await handlers.get('remote:list')({}, { root });
+  assert.equal(invalidRemote.configured, true);
+  assert.equal(invalidRemote.policy, null);
+  assert.equal(invalidRemote.error, 'Remote workspace is not valid JSON.');
+
+  assert.throws(
+    () => handlers.get('remote:list')({}, { root: path.join(root, '..', 'other') }),
     /outside the open workspace/
   );
 });
