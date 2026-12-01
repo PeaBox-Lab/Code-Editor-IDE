@@ -66,6 +66,11 @@ contextBridge.exposeInMainWorld('api', {
     load: (root) => invoke('policy:load', { root })
   },
 
+  pairing: {
+    status: (root) => invoke('pairing:status', { root }),
+    list: (root) => invoke('pairing:list', { root })
+  },
+
   remote: {
     list: (root) => invoke('remote:list', { root })
   },

@@ -654,6 +654,13 @@ require('./main/remote').registerRemoteIpc({
   ipcMain, fs, path, PB, assertWorkspaceDir
 });
 
+/* Offline pairing relay reads workspace-local .peabox/pairing.json. */
+const pairingRelay = require('./main/pairing-relay').registerPairingRelayIpc({
+  ipcMain, fs, path, PB, assertWorkspaceDir
+});
+ipcMain.handle('pairing:status', (_, payload) => pairingRelay.load(payload && payload.root));
+ipcMain.handle('pairing:list', (_, payload) => pairingRelay.load(payload && payload.root));
+
 /* ---------------- IPC: workspace ---------------- */
 
 ipcMain.handle('workspace:choose', async () => {

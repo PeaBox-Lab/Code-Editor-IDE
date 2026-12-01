@@ -113,6 +113,14 @@ async function openSettings() {
   teamPolicy.appendChild(policyStatus);
   body.appendChild(teamPolicy);
 
+  const pairingSection = el('section', 'settings-section');
+  pairingSection.appendChild(el('h4', null, 'Pairing'));
+  const pairingStatus = el('div', 'settings-status');
+  pairingSection.appendChild(pairingStatus);
+  const pairingDetail = el('div', 'settings-status');
+  pairingSection.appendChild(pairingDetail);
+  body.appendChild(pairingSection);
+
   const remoteWorkspaces = el('section', 'settings-section');
   remoteWorkspaces.appendChild(el('h4', null, 'Remote Workspaces'));
   const remoteStatus = el('div', 'settings-status');
@@ -124,6 +132,12 @@ async function openSettings() {
   remoteWorkspaces.appendChild(remoteStatus);
   body.appendChild(remoteWorkspaces);
 
+  const pairingResult = await api.pairing.status(S.root).catch(() => ({ configured: false, pairingId: '', peers: [], violations: [], error: '', file: PB.pairingFile() }));
+  pairingStatus.textContent = pairingResult.configured
+    ? ('Pairing id: ' + pairingResult.pairingId + ' · ' + pairingResult.peers.length + ' peer(s) · ' + pairingResult.file)
+    : 'No pairing descriptor (' + PB.pairingFile() + ')';
+  pairingDetail.textContent = pairingResult.violations && pairingResult.violations.length ? '· ' + pairingResult.violations[0] : (pairingResult.error ? '· ' + pairingResult.error : '· offline, local only');
+
   function refreshRemotePolicy() {
     const result = S.remotePolicy || { configured: false, remotes: [], violations: [], file: PB.remoteWorkspaceFile() };
     if (!result.configured) {
@@ -133,6 +147,14 @@ async function openSettings() {
     const file = result.file || PB.remoteWorkspaceFile();
     const name = result.remotes.length ? remoteList.policy.name || 'Workspace' : 'No policy';
     remoteStatus.textContent = (result.remotes.length ? 'Remote descriptors' : 'No remote descriptors') + ' · ' + file + ' · ' + (result.violations && result.violations.length ? result.violations[0] : 'no errors');
+  }
+  async function refreshPairingPolicy() {
+    const result = await api.pairing.status(S.root).catch(() => ({ configured: false, pairingId: '', peers: [], violations: [], error: '', file: PB.pairingFile() }));
+    pairingStatus.textContent = result.configured
+      ? ('Pairing id: ' + result.pairingId + ' · ' + result.peers.length + ' peer(s) · ' + result.file)
+      : 'No pairing descriptor (' + PB.pairingFile() + ')';
+    pairingDetail.textContent = (result.violations && result.violations.length ? '· ' + result.violations[0] : '') +
+      (result.error ? '· ' + result.error : '');
   }
 
   function profileOptions() {
@@ -328,6 +350,7 @@ async function openSettings() {
   refreshGitSync();
   refreshTeamPolicy();
   refreshRemotePolicy();
+  refreshPairingPolicy();
 
   const appearance = el('section', 'settings-section');
   appearance.appendChild(el('h4', null, 'Appearance'));
