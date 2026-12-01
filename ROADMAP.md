@@ -1,6 +1,6 @@
 # PeaBox IDE — Roadmap
 
-**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v0.46.0 · **Updated:** 30 Nov 2026
+**Baseline:** v0.22.24 (17 Nov 2026) · **Current release:** v1.1.0 · **Updated:** 01 Dec 2026
 
 ## Product thesis
 
@@ -27,7 +27,7 @@ Positioning line: **A full IDE on a USB stick. No install, no account, no cloud.
 | 3 | 0.31–0.34 | Cross-Platform | Months 4–7 (parallel) | Windows/macOS/Linux portable builds, signed Windows release |
 | 4 | 0.35–0.38 | Ecosystem | Months 7–10 | Plugin SDK + sandboxed workers + signed static registry verification + first-party manifests |
 | 5 | 0.39–0.45 | Kits for Every Developer | Months 10–15 | Role kit manifests, reversible switching, snippet/task use, local install/update/export, curated offline catalog, onboarding, quality gate and per-kit landing pages — CLOSED |
-| 6 | 0.46–1.0 | Teams & Platform | Months 15–24 | Offline team policy and unified audit shipped in v0.46; remote workspaces, collaboration and enterprise controls remain |
+| 6 | 0.46–1.1 | Teams & Platform | Months 15–24 | Offline team policy and unified audit shipped in v0.46; remote workspaces, collaboration and enterprise controls remain |
 
 ---
 

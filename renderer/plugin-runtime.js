@@ -105,6 +105,23 @@
           })
         );
       }
+      if (message.type === 'event') {
+        const eventName = String(message.eventName || '').slice(0, 120);
+        if (eventName) {
+          for (const other of Array.from(active.values())) {
+            if (!((other.plugin && other.plugin.permissions) || []).includes('events')) continue;
+            try {
+              other.worker.postMessage({
+                type: 'eventDispatch',
+                eventName: eventName,
+                data: clean(message.data, 0),
+                eventId: message.eventId
+              });
+            } catch { /* ignore worker shutdown races */ }
+          }
+        }
+        return;
+      }
     };
     worker.onerror = (event) => {
       const message = String(event && event.message || 'Plugin worker failed.');

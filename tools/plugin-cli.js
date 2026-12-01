@@ -47,14 +47,15 @@ function manifestFor(id, name) {
   const command = id + '.hello';
   return JSON.stringify({
     id: id,
+    apiVersion: 2,
     version: '0.1.0',
     name: name,
-    description: 'A local-first PeaBox plugin scaffold.',
+    description: 'A local-first PeaBox plugin scaffold (SDK v2).',
     main: 'hello.js',
     permissions: ['commands'],
     activationEvents: ['onCommand:' + command],
     contributions: {
-      commands: [{ id: command, label: name + ': Hello' }]
+      commands: [{ id: command, label: name + ': Hello', category: 'Demo', icon: 'sparkle' }]
     }
   }, null, 2) + '\n';
 }
@@ -65,6 +66,9 @@ function workerFor(id, command, name) {
     "self.peabox.registerHandler(" + JSON.stringify(command) + ", function () {",
     "  self.peabox.showMessage(" + JSON.stringify(name + ' is running in the PeaBox sandbox') + ");",
     "  return { ok: true, plugin: " + JSON.stringify(id) + " };",
+    "});",
+    "self.peabox.on('pairing:start', function (data) {",
+    "  self.peabox.emit('pairing:status', { pairingId: data.id, peers: data.peers });",
     "});",
     ''
   ].join('\n');

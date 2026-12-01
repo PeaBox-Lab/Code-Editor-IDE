@@ -770,6 +770,12 @@ if (!/\bparsePluginManifest\s*:/.test(sharedSource) || !/\bPLUGIN_PERMISSIONS\s*
     !/\bbuildPluginWorkerSource\s*:/.test(sharedSource)) {
   problems.push('shared.js must export the plugin manifest parser, permission allowlist and worker bootstrap.');
 }
+if (!sharedSource.includes('apiVersion')) {
+  problems.push('shared.js must export apiVersion for Plugin SDK v2.');
+}
+if (!sharedSource.includes('PLUGIN_V2_PERMISSIONS')) {
+  problems.push('shared.js must export PLUGIN_V2_PERMISSIONS for Plugin SDK v2.');
+}
 const pluginHostSource = read('main/plugin-host.js');
 for (const token of ['PB.parsePluginManifest(', 'PLUGINS_DIR', 'MANIFEST', 'function source(', 'MAX_SOURCE_BYTES']) {
   if (!pluginHostSource.includes(token)) problems.push('main/plugin-host.js is missing: ' + token);
@@ -846,6 +852,9 @@ if (!pkg.bin || pkg.bin['peabox-plugin'] !== 'tools/plugin-cli.js') {
 }
 if (!pkg.scripts || !pkg.scripts['plugin:init'] || !pkg.scripts['plugin:validate']) {
   problems.push('package.json needs plugin:init and plugin:validate scripts.');
+}
+if (!pkg.scripts || !pkg.scripts['team:init'] || !pkg.scripts['team:status']) {
+  problems.push('package.json needs team:init and team:status scripts.');
 }
 const fixtureRegistry = read('tests/fixture/.peabox/registry.json');
 if (!fixtureRegistry.includes('"id": "demo.hello"') || !fixtureRegistry.includes('"sha256"')) {

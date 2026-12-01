@@ -7,6 +7,17 @@ semantic versioning.
 Historical notes for older releases live in `RELEASE_NOTES_v0.16.0.md` and
 `RELEASE_NOTES_v0.17.0.md`; the full forward plan is in `ROADMAP.md`.
 
+## [1.1.0] — 2026-12-01
+
+### Added
+
+- Plugin SDK v2: `apiVersion` field, declared permissions, structured contributions (commands, views, languages, themes, snippets, kits), and worker event bus (`peabox.on/emit`).
+- Team CLI (`tools/team-cli.js`) with `init`, `validate`, `check`, `status` commands; `bin.peabox-team`.
+- Pairing relay (`main/pairing-relay.js`) with offline pairing descriptors and `.peabox/pairing.json` parser.
+- Enterprise RBAC via team policy: `roles`, `actionAllowlist`, `actionDenylist`, `teamPolicyAllowsAction`.
+- Plugin CLI scaffold (`tools/plugin-cli.js`) updated to generate v2 manifests and worker stubs.
+- Updated docs, CHANGELOG, ROADMAP and README for v1.1.0.
+
 ## [0.46.0] — 2026-11-30
 
 ### Added
