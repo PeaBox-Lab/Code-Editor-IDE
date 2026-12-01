@@ -38,9 +38,6 @@ function registerPairingRelayIpc(deps) {
     }
   }
 
-  ipcMain.handle('pairing:status', (_, payload) => load(payload && payload.root));
-  ipcMain.handle('pairing:list', (_, payload) => load(payload && payload.root));
-
   return { channels: PAIRING_CHANNELS.slice(), load };
 }
 
