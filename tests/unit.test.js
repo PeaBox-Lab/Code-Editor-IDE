@@ -1240,6 +1240,35 @@ test('plugin manifests enforce id, semver and permission allowlist', () => {
   }));
   assert.equal(unsafeMain.ok, false);
   assert.match(unsafeMain.error, /safe relative \.js path/);
+
+  // apiVersion defaults to 1 and rejects v2-only permissions on v1.
+  assert.equal(valid.plugin.apiVersion, 1);
+  const v1WithV2Permission = PB.parsePluginManifest(JSON.stringify({
+    id: 'bad.v1', version: '1.0.0', apiVersion: 1, permissions: ['network']
+  }));
+  assert.equal(v1WithV2Permission.ok, false);
+  assert.match(v1WithV2Permission.error, /Unknown plugin permission for apiVersion 1/);
+
+  // apiVersion 2 accepts extended permissions and structured command metadata.
+  const v2 = PB.parsePluginManifest(JSON.stringify({
+    id: 'demo.v2', version: '1.0.0', apiVersion: 2,
+    permissions: ['commands', 'network', 'events'],
+    main: 'main.js',
+    contributions: { commands: [{ id: 'demo.v2.run', label: 'Run', category: 'Tools', icon: 'play' }] }
+  }));
+  assert.equal(v2.ok, true);
+  assert.equal(v2.plugin.apiVersion, 2);
+  assert.deepEqual(v2.plugin.permissions, ['commands', 'network', 'events']);
+  assert.deepEqual(v2.plugin.contributions.commands, [
+    { id: 'demo.v2.run', label: 'Run', category: 'Tools', icon: 'play' }
+  ]);
+
+  // Invalid apiVersion values are rejected outright.
+  const badApi = PB.parsePluginManifest(JSON.stringify({
+    id: 'bad.api', version: '1.0.0', apiVersion: 3
+  }));
+  assert.equal(badApi.ok, false);
+  assert.match(badApi.error, /apiVersion must be 1 or 2/);
 });
 
 test('worker bootstrap keeps plugin API permission-gated and declared', () => {
@@ -1250,6 +1279,19 @@ test('worker bootstrap keeps plugin API permission-gated and declared', () => {
   assert.match(script, /registerHandler/);
   assert.match(script, /__has\('commands'\)/);
   assert.match(script, /self\.custom = 1;/);
+  assert.doesNotMatch(script, /require\(/);
+});
+
+test('worker bootstrap exposes v2 event API gated by events permission', () => {
+  const script = PB.buildPluginWorkerSource({
+    id: 'demo', permissions: ['events'],
+    contributions: { commands: [] }
+  }, 'self.custom = 1;');
+  assert.match(script, /on: function/);
+  assert.match(script, /emit: function/);
+  assert.match(script, /once: function/);
+  assert.match(script, /__pb\.events/);
+  assert.match(script, /self\.postMessage\(\{ type: 'event'/);
   assert.doesNotMatch(script, /require\(/);
 });
 

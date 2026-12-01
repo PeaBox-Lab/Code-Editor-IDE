@@ -2340,7 +2340,12 @@
   /* Plugin manifest contract. Parsing is pure so the main process and tests
      enforce exactly the same shape before any plugin is registered. */
   var PLUGIN_PERMISSIONS = [
-    'commands', 'files.read', 'files.write', 'workspace', 'terminal', 'language', 'theme'
+    'commands', 'files.read', 'files.write', 'workspace', 'terminal', 'language', 'theme',
+    'network', 'clipboard', 'notifications', 'storage', 'events'
+  ];
+
+  var PLUGIN_V2_PERMISSIONS = [
+    'network', 'clipboard', 'notifications', 'storage', 'events'
   ];
 
   function cleanList(value, maxItems, maxLen) {
@@ -2360,6 +2365,15 @@
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return { ok: false, error: 'Plugin manifest must be an object.' };
     }
+    // apiVersion defaults to 1; only 1 and 2 are accepted.
+    var apiVersion = 1;
+    if (data.apiVersion !== undefined && data.apiVersion !== null) {
+      var rawApi = Number(data.apiVersion);
+      if (rawApi !== 1 && rawApi !== 2) {
+        return { ok: false, error: 'Plugin apiVersion must be 1 or 2.' };
+      }
+      apiVersion = rawApi;
+    }
     var id = str(data.id).trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
     if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(id)) {
       return { ok: false, error: 'Plugin id must be 2-64 lowercase characters.' };
@@ -2369,9 +2383,12 @@
       return { ok: false, error: 'Plugin version must be semver.' };
     }
     var permissions = cleanList(data.permissions, 16, 64);
+    var allowedPermissions = apiVersion >= 2 ? PLUGIN_PERMISSIONS : PLUGIN_PERMISSIONS.filter(function (perm) {
+      return PLUGIN_V2_PERMISSIONS.indexOf(perm) < 0;
+    });
     for (var p = 0; p < permissions.length; p++) {
-      if (PLUGIN_PERMISSIONS.indexOf(permissions[p]) < 0) {
-        return { ok: false, error: 'Unknown plugin permission: ' + permissions[p] };
+      if (allowedPermissions.indexOf(permissions[p]) < 0) {
+        return { ok: false, error: 'Unknown plugin permission for apiVersion ' + apiVersion + ': ' + permissions[p] };
       }
     }
     var main = str(data.main).trim().replace(/\\/g, '/').replace(/^\.\//, '');
@@ -2393,8 +2410,14 @@
         var cid = str(entry.id).trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
         var label = str(entry.label).trim().slice(0, 120);
         if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(cid) || !label) continue;
+        var command = { id: cid, label: label };
+        // v2 supports richer command metadata.
+        if (apiVersion >= 2) {
+          if (entry.category) command.category = str(entry.category).trim().slice(0, 60);
+          if (entry.icon) command.icon = str(entry.icon).trim().slice(0, 60);
+        }
         if (!commands.some(function (c) { return c.id === cid; })) {
-          commands.push({ id: cid, label: label });
+          commands.push(command);
         }
       }
     }
@@ -2402,6 +2425,7 @@
       ok: true,
       plugin: {
         id: id,
+        apiVersion: apiVersion,
         version: version,
         name: str(data.name || id).trim().slice(0, 120) || id,
         description: str(data.description).trim().slice(0, 500),
@@ -2431,7 +2455,7 @@
       "var __pb = { id: " + JSON.stringify(str(p.id)) + ", permissions: " +
         JSON.stringify(Array.isArray(p.permissions) ? p.permissions : []) +
         ", commands: " + JSON.stringify(commands) +
-        ", handlers: Object.create(null), pending: Object.create(null), seq: 0 };",
+        ", handlers: Object.create(null), pending: Object.create(null), seq: 0, events: Object.create(null) };",
       "function __str(value) { return value === null || value === undefined ? '' : String(value); }",
       "function __has(name) { return __pb.permissions.indexOf(name) >= 0; }",
       "function __deny(name) { return Promise.reject(new Error('Plugin lacks permission: ' + name)); }",
@@ -2458,10 +2482,56 @@
       "  },",
       "  getActiveText: function () {",
       "    return __has('files.read') ? __call('getActiveText', {}) : __deny('files.read');",
+      "  },",
+      "  // v2 event API (requires 'events' permission)",
+      "  on: function (eventName, handler) {",
+      "    if (!__has('events')) return false;",
+      "    var eventId = __pb.id + ':' + eventName;",
+      "    if (typeof handler !== 'function') return false;",
+      "    __pb.events[eventId] = handler;",
+      "    return true;",
+      "  },",
+      "  emit: function (eventName, data) {",
+      "    if (!__has('events')) return false;",
+      "    var eventId = __pb.id + ':' + eventName;",
+      "    self.postMessage({ type: 'event', eventName: eventName, data: data, eventId: eventId });",
+      "    return true;",
+      "  },",
+      "  once: function (eventName, handler) {",
+      "    if (!__has('events')) return false;",
+      "    var eventId = __pb.id + ':' + eventName;",
+      "    if (typeof handler !== 'function') return false;",
+      "    var wrapper = function (data) {",
+      "      handler(data);",
+      "      delete __pb.events[eventId];",
+      "    };",
+      "    __pb.events[eventId] = wrapper;",
+      "    return true;",
       "  }",
       "};",
       "self.onmessage = function (event) {",
       "  var msg = (event && event.data) || {};",
+      "  // v2 event handling",
+      "  if (msg.type === 'event') {",
+      "    var eventData = msg.eventData || {};",
+      "    var eventName = eventData.eventName;",
+      "    var eventId = eventData.eventId;",
+      "    if (eventData.type === 'on' && __pb.events && __pb.events[eventId]) {",
+      "      // Register event handler",
+      "      __pb.events = __pb.events || {};",
+      "      __pb.events[eventId] = eventData.handler;",
+      "      return;",
+      "    }",
+      "    if (eventData.type === 'emit' && __pb.events) {",
+      "      var eventId = msg.eventId || (p.id + ':' + eventName);",
+      "      if (__pb.events[eventId]) {",
+      "        var args = [];",
+      "        for (var i = 1; i < msg.args.length; i++) { args.push(msg.args[i]); }",
+      "        __pb.events[eventId].apply(this, args);",
+      "        return;",
+      "      }",
+      "    }",
+      "  }",
       "  if (msg.type === 'callResult') {",
       "    var pending = __pb.pending[msg.id];",
       "    if (!pending) return;",
