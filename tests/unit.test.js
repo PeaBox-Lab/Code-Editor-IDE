@@ -1030,7 +1030,7 @@ test('team policy parses, sanitizes and gates kits without network state', () =>
   assert.equal(PB.teamPolicyFile(), '.peabox/team-policy.json');
   assert.equal(PB.MAX_TEAM_POLICY_BYTES, 64 * 1024);
   assert.deepEqual(PB.defaultTeamPolicy(), {
-    schema: 1, name: '', kitAllowlist: [], kitDenylist: []
+    schema: 1, name: '', kitAllowlist: [], kitDenylist: [], roles: [], actionAllowlist: [], actionDenylist: []
   });
 
   const parsed = PB.parseTeamPolicy(JSON.stringify({

@@ -599,6 +599,15 @@
     return 'ssh' + portPart + ' ' + quoteCmdArg(h);
   }
 
+  /** Terminal command for a Docker exec connection, with container name quoted. */
+  function dockerCommand(container, shell) {
+    var c = str(container).trim();
+    if (!c) return '';
+    var s = str(shell || 'sh').trim();
+    if (!s) s = 'sh';
+    return 'docker exec -it ' + quoteCmdArg(c) + ' ' + quoteCmdArg(s);
+  }
+
   function fuzzyMatch(query, text) {
     var q = str(query).toLowerCase();
     var t = str(text).toLowerCase();
@@ -2776,12 +2785,13 @@
   }
 
   function defaultTeamPolicy() {
-    return { schema: 1, name: '', kitAllowlist: [], kitDenylist: [] };
+    return { schema: 1, name: '', kitAllowlist: [], kitDenylist: [], roles: [], actionAllowlist: [], actionDenylist: [] };
   }
 
   function sanitizeTeamPolicyDetailed(raw) {
     var policy = defaultTeamPolicy();
     var violations = [];
+    var seenRole = Object.create(null);
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.schema !== 1) {
       return { ok: false, policy: null, violations: ['Team policy must be a schema 1 JSON object.'] };
     }
@@ -2810,6 +2820,62 @@
     })) {
       violations.push('A kit appears in both the allowlist and denylist; denylist wins.');
     }
+
+    // roles
+    if (Array.isArray(raw.roles)) {
+      for (var i = 0; i < raw.roles.length && policy.roles.length < 100; i++) {
+        var role = str(raw.roles[i]).trim();
+        if (!role) {
+          violations.push('Empty role entry at index ' + i + '.');
+          continue;
+        }
+        var validRole = /^[a-z0-9][a-z0-9._-]{0,63}$/.test(role);
+        if (!validRole) {
+          violations.push('Invalid role name at index ' + i + ': ' + role);
+          continue;
+        }
+        var roleId = role.toLowerCase();
+        if (seenRole[roleId]) {
+          violations.push('Duplicate role entry: ' + role);
+          continue;
+        }
+        seenRole[roleId] = true;
+        policy.roles.push(role);
+      }
+    }
+
+    // actionAllowlist
+    if (Array.isArray(raw.actionAllowlist)) {
+      var validActions = [];
+      var seenAction = Object.create(null);
+      for (var i = 0; i < raw.actionAllowlist.length && policy.actionAllowlist.length < 100; i++) {
+        var act = str(raw.actionAllowlist[i]).trim();
+        if (!act) { violations.push('Empty actionAllowlist entry at index ' + i + '.'); continue; }
+        if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(act)) { violations.push('Invalid actionAllowlist entry at index ' + i + ': ' + act); continue; }
+        var actId = act.toLowerCase();
+        if (seenAction[actId]) { violations.push('Duplicate actionAllowlist entry: ' + act); continue; }
+        seenAction[actId] = true;
+        validActions.push(act);
+      }
+      policy.actionAllowlist = validActions;
+    }
+
+    // actionDenylist
+    if (Array.isArray(raw.actionDenylist)) {
+      var validDenials = [];
+      var seenDeniedAction = Object.create(null);
+      for (var i = 0; i < raw.actionDenylist.length && policy.actionDenylist.length < 100; i++) {
+        var act = str(raw.actionDenylist[i]).trim();
+        if (!act) { violations.push('Empty actionDenylist entry at index ' + i + '.'); continue; }
+        if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(act)) { violations.push('Invalid actionDenylist entry at index ' + i + ': ' + act); continue; }
+        var actId = act.toLowerCase();
+        if (seenDeniedAction[actId]) { violations.push('Duplicate actionDenylist entry: ' + act); continue; }
+        seenDeniedAction[actId] = true;
+        validDenials.push(act);
+      }
+      policy.actionDenylist = validDenials;
+    }
+
     return { ok: true, policy: policy, violations: violations.slice(0, 20) };
   }
 
@@ -2840,7 +2906,10 @@
       schema: 1,
       name: clean.name,
       kitAllowlist: clean.kitAllowlist.slice().sort(),
-      kitDenylist: clean.kitDenylist.slice().sort()
+      kitDenylist: clean.kitDenylist.slice().sort(),
+      roles: clean.roles,
+      actionAllowlist: clean.actionAllowlist,
+      actionDenylist: clean.actionDenylist
     }, null, 2) + '\n';
   }
 
@@ -2852,6 +2921,29 @@
     if (deny.indexOf(id) >= 0) return false;
     var allow = Array.isArray(policy.kitAllowlist) ? policy.kitAllowlist : [];
     return !allow.length || allow.indexOf(id) >= 0;
+  }
+
+  function teamPolicyAllowsAction(policy, action, role) {
+    if (!policy || typeof policy !== 'object') return true;
+    var actionId = cleanActionId(action);
+    if (!actionId) return false;
+    var deny = Array.isArray(policy.actionDenylist) ? policy.actionDenylist : [];
+    if (deny.indexOf(actionId) >= 0) return false;
+    var allow = Array.isArray(policy.actionAllowlist) ? policy.actionAllowlist : [];
+    return !allow.length || allow.indexOf(actionId) >= 0;
+  }
+
+  function cleanActionId(action) {
+    if (typeof action !== 'string') return null;
+    var parts = action.split('/');
+    if (parts.length !== 2) return null;
+    var ns = parts[0].trim();
+    var act = parts[1].trim();
+    if (!ns || !act) return null;
+    // simple allowlist: only ns/act where act is alphanumeric/dash/underscore
+    if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(ns)) return null;
+    if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(act)) return null;
+    return ns + '/' + act;
   }
 
   /* Workspace-local remote descriptors. A workspace can keep a local JSON file
@@ -2952,6 +3044,83 @@
     if (type !== 'ssh' && type !== 'wsl' && type !== 'devcontainer' && type !== 'docker') return false;
     if (port < 1 || port > 65535) return false;
     return true;
+  }
+
+  /* Workspace-local pairing descriptor. A workspace can keep a local JSON file
+     at `.peabox/pairing.json` describing a peer-to-peer collaboration session.
+     No daemon, no listening socket — only an offline descriptor for relay connection info. */
+  var PAIRING_FILE = '.peabox/pairing.json';
+  var PAIRING_LIMIT_BYTES = 64 * 1024;
+
+  function pairingFile() {
+    return PAIRING_FILE;
+  }
+
+  function defaultPairing() {
+    return { schemas: 1, pairingId: '', peers: [] };
+  }
+
+  function sanitizePairingRaw(raw) {
+    var pairing = defaultPairing();
+    var violations = [];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.schemas !== 1) {
+      return { ok: false, pairing: null, violations: ['Pairing descriptor must be a schema 1 JSON object.'] };
+    }
+    if (typeof raw.pairingId === 'string') pairing.pairingId = str(raw.pairingId).trim().slice(0, 64);
+    if (Array.isArray(raw.peers)) {
+      var seen = Object.create(null);
+      for (var i = 0; i < raw.peers.length && pairing.peers.length < 20; i++) {
+        var peer = raw.peers[i];
+        if (!peer || typeof peer !== 'object') {
+          violations.push('Invalid peer entry at index ' + i + '.');
+          continue;
+        }
+        var id = str(peer.id || '').trim();
+        if (!id) {
+          violations.push('Peer at index ' + i + ' is missing an id.');
+          continue;
+        }
+        if (seen[id]) {
+          violations.push('Duplicate peer id at index ' + i + ': ' + id);
+          continue;
+        }
+        seen[id] = true;
+        var role = str(peer.role || 'guest').trim().toLowerCase();
+        if (role !== 'host' && role !== 'guest') role = 'guest';
+        pairing.peers.push({ id: id, role: role });
+      }
+    }
+    return { ok: true, pairing: pairing, violations: violations.slice(0, 20) };
+  }
+
+  function sanitizePairing(raw) {
+    return sanitizePairingRaw(raw).pairing;
+  }
+
+  function parsePairing(text) {
+    if (typeof text !== 'string' || utf8ByteLength(text) > PAIRING_LIMIT_BYTES) {
+      return { ok: false, pairing: null, violations: [], error: 'Pairing descriptor is too large.' };
+    }
+    var raw;
+    try { raw = JSON.parse(text); }
+    catch { return { ok: false, pairing: null, violations: [], error: 'Pairing descriptor is not valid JSON.' }; }
+    var checked = sanitizePairingRaw(raw);
+    return {
+      ok: checked.ok,
+      pairing: checked.pairing,
+      violations: checked.violations || [],
+      error: checked.ok ? '' : checked.violations[0] || 'Invalid pairing descriptor.'
+    };
+  }
+
+  function serializePairing(pairing) {
+    var clean = sanitizePairing(pairing);
+    if (!clean) return '';
+    return JSON.stringify({
+      schemas: 1,
+      pairingId: clean.pairingId,
+      peers: clean.peers.slice()
+    }, null, 2) + '\n';
   }
 
   /* Platform-aware guidance when node-pty has no matching native binary. */
@@ -3081,6 +3250,7 @@
     parseTeamPolicy: parseTeamPolicy,
     serializeTeamPolicy: serializeTeamPolicy,
     teamPolicyAllowsKit: teamPolicyAllowsKit,
+    teamPolicyAllowsAction: teamPolicyAllowsAction,
     buildPluginWorkerSource: buildPluginWorkerSource,
     terminalGuidance: terminalGuidance,
     portableDataDir: portableDataDir,
@@ -3110,6 +3280,7 @@
     quoteCmdArg: quoteCmdArg,
     taskCommand: taskCommand,
     sshCommand: sshCommand,
+    dockerCommand: dockerCommand,
     fuzzyMatch: fuzzyMatch,
     escapeRegExp: escapeRegExp,
     scorePathMatch: scorePathMatch,
@@ -3193,6 +3364,12 @@
     sanitizeRemoteWorkspace: sanitizeRemoteWorkspace,
     parseRemoteWorkspace: parseRemoteWorkspace,
     serializeRemoteWorkspace: serializeRemoteWorkspace,
-    remoteWorkspaceValidDescriptor: remoteWorkspaceValidDescriptor
+    remoteWorkspaceValidDescriptor: remoteWorkspaceValidDescriptor,
+    pairingFile: pairingFile,
+    defaultPairing: defaultPairing,
+    sanitizePairingRaw: sanitizePairingRaw,
+    sanitizePairing: sanitizePairing,
+    parsePairing: parsePairing,
+    serializePairing: serializePairing
   };
 });

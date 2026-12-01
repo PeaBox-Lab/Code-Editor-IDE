@@ -1,4 +1,4 @@
-# PeaBox IDE v1.0.0
+# PeaBox IDE v1.1.0
 
 **A full IDE on a USB stick. No install, no account, no cloud.**
 

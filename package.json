@@ -1,11 +1,12 @@
 {
   "name": "peabox-ide",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A fast, local-first desktop code editor with a lazy explorer, async search, Git integration, runtimes, terminals and crash recovery.",
   "main": "main.js",
   "bin": {
-    "peabox-plugin": "tools/plugin-cli.js"
+    "peabox-plugin": "tools/plugin-cli.js",
+    "peabox-team": "tools/team-cli.js"
   },
   "author": "PeaBox",
   "license": "MIT",
@@ -37,7 +38,11 @@
     "kit:smoke": "node tools/kit-cli.js smoke",
     "kit:check": "node tools/kit-cli.js check && node tools/kit-cli.js smoke",
     "kit:pins": "node tools/kit-cli.js pins --write",
-    "kit:landing": "node tools/kit-cli.js landing"
+    "kit:landing": "node tools/kit-cli.js landing",
+    "team:init": "node tools/team-cli.js init",
+    "team:validate": "node tools/team-cli.js validate",
+    "team:check": "node tools/team-cli.js check",
+    "team:status": "node tools/team-cli.js status"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
@@ -66,6 +71,7 @@
       "main/settings-sync.js",
       "main/team-policy.js",
       "main/remote.js",
+      "main/pairing-relay.js",
       "main/mcp-client.js",
       "main/agent.js",
       "main/local-context.js",
